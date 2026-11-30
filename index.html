@@ -3,21 +3,879 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Supervisor Performance Hub | J&T</title>
-  <link rel="stylesheet" href="sph.css">
-  <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.min.js"></script>
+  <title>Mainline Performance Analyzers | J&T</title>
+  <style>
+    :root {
+      --jt-red: #E60012;
+      --jt-red-dark: #B8000E;
+      --jt-red-light: #FFEBEE;
+      --jt-red-soft: #FFCDD2;
+      --bg: #F5F5F5;
+      --card: #FFFFFF;
+      --text: #212121;
+      --muted: #757575;
+      --border: #E0E0E0;
+      --green: #2E7D32;
+      --green-bg: #E8F5E9;
+      --blue: #1565C0;
+      --blue-bg: #E3F2FD;
+      --amber: #FF8F00;
+      --amber-bg: #FFF8E1;
+      --purple: #6A1B9A;
+      --purple-bg: #F3E5F5;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+    .logo-gif {
+  width: 132px;
+  height: 132px;
+  object-fit: contain;
+  border-radius: 10px;
+  padding: 4px;
+  display: block;
+  margin-left: 200px;
+}
+
+/* Header */
+.header {
+  background: linear-gradient(135deg, var(--jt-red) 0%, var(--jt-red-dark) 100%);
+  color: white;
+  padding: 14px 24px;
+  box-shadow: 0 2px 12px rgba(230,0,18,0.3);
+}
+.header-inner {
+  max-width: 1600px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 300px;
+}
+.logo {
+  width: 42px; height: 42px;
+  background: white;
+  border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 900; font-size: 1.1rem; color: var(--jt-red);
+}
+.header h1 { 
+  font-size: 2.4rem;
+  font-weight: 700; 
+  line-height: 1.2;
+}
+.header p { font-size: 0.82rem; opacity: 0.9; margin-top: 2px; }
+
+
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 36px 20px 48px;
+      flex: 1;
+      width: 100%;
+    }
+
+    .intro {
+      text-align: center;
+      margin-bottom: 24px;
+    }
+    .intro h2 {
+      font-size: 1.35rem;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 8px;
+    }
+    .intro p {
+      color: var(--muted);
+      font-size: 0.95rem;
+      max-width: 520px;
+      margin: 0 auto;
+    }
+
+    /* ===== Carousel only (keeps your card look) ===== */
+    .carousel-wrap {
+      width: 100%;
+      max-width: 960px;
+      perspective: 1200px;
+      margin: 0 auto 12px;
+      user-select: none;
+    }
+    .carousel-stage {
+      position: relative;
+      height: 420px;
+      transform-style: preserve-3d;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .card {
+      position: absolute;
+      width: 290px;
+      max-width: 86vw;
+      background: var(--card);
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+      padding: 28px 24px 24px;
+      display: flex;
+      flex-direction: column;
+      text-decoration: none;
+      color: inherit;
+      cursor: pointer;
+      transform-style: preserve-3d;
+      transition:
+        transform 0.55s cubic-bezier(0.25, 0.8, 0.25, 1),
+        opacity 0.45s ease,
+        box-shadow 0.45s ease,
+        border-color 0.3s ease,
+        filter 0.45s ease;
+      will-change: transform, opacity;
+      backface-visibility: hidden;
+    }
+
+    .card.pos-front {
+      transform: translateX(0) translateZ(90px) rotateY(0deg) scale(1);
+      opacity: 1;
+      z-index: 5;
+      box-shadow: 0 16px 40px rgba(230,0,18,0.18);
+      border-color: var(--jt-red-soft);
+      filter: none;
+      pointer-events: auto;
+    }
+    .card.pos-left {
+      transform: translateX(-220px) translateZ(-30px) rotateY(28deg) scale(0.84);
+      opacity: 0.7;
+      z-index: 3;
+      filter: brightness(0.92);
+      pointer-events: auto;
+    }
+    .card.pos-right {
+      transform: translateX(220px) translateZ(-30px) rotateY(-28deg) scale(0.84);
+      opacity: 0.7;
+      z-index: 3;
+      filter: brightness(0.92);
+      pointer-events: auto;
+    }
+    .card.pos-far-left {
+      transform: translateX(-380px) translateZ(-120px) rotateY(42deg) scale(0.7);
+      opacity: 0.35;
+      z-index: 1;
+      filter: brightness(0.85);
+      pointer-events: none;
+    }
+    .card.pos-far-right {
+      transform: translateX(380px) translateZ(-120px) rotateY(-42deg) scale(0.7);
+      opacity: 0.35;
+      z-index: 1;
+      filter: brightness(0.85);
+      pointer-events: none;
+    }
+    .card.pos-back {
+      transform: translateX(0) translateZ(-180px) rotateY(0deg) scale(0.65);
+      opacity: 0.2;
+      z-index: 0;
+      filter: brightness(0.8);
+      pointer-events: none;
+    }
+
+    .card:hover.pos-front {
+      transform: translateX(0) translateZ(100px) rotateY(0deg) scale(1.03);
+      box-shadow: 0 20px 48px rgba(230,0,18,0.22);
+    }
+    .card:hover.pos-left {
+      transform: translateX(-210px) translateZ(-10px) rotateY(24deg) scale(0.88);
+      opacity: 0.88;
+    }
+    .card:hover.pos-right {
+      transform: translateX(210px) translateZ(-10px) rotateY(-24deg) scale(0.88);
+      opacity: 0.88;
+    }
+
+    .card-icon {
+      width: 56px;
+      height: 56px;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.6rem;
+      margin-bottom: 16px;
+      flex-shrink: 0;
+    }
+    .card.loading-rate .card-icon {
+      background: var(--jt-red-light);
+      color: var(--jt-red);
+    }
+    .card.travel-time .card-icon {
+      background: var(--blue-bg);
+      color: var(--blue);
+    }
+    .card.waiting .card-icon {
+      background: var(--amber-bg);
+      color: var(--amber);
+    }
+    .card.vehicle-size .card-icon {
+      background: var(--purple-bg);
+      color: var(--purple);
+    }
+
+    .card h3 {
+      font-size: 1.15rem;
+      font-weight: 700;
+      margin-bottom: 8px;
+      color: var(--text);
+    }
+    .card p {
+      font-size: 0.9rem;
+      color: var(--muted);
+      flex: 1;
+      margin-bottom: 18px;
+      line-height: 1.55;
+    }
+
+    .card-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+    .badge {
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 20px;
+      background: #F5F5F5;
+      color: var(--muted);
+    }
+    .badge.target {
+      background: var(--green-bg);
+      color: var(--green);
+    }
+
+    .card-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: var(--jt-red);
+      color: white;
+      font-weight: 600;
+      font-size: 0.92rem;
+      padding: 11px 18px;
+      border-radius: 10px;
+      border: none;
+      transition: background 0.15s ease;
+      width: 100%;
+    }
+    .card.pos-front:hover .card-btn {
+      background: var(--jt-red-dark);
+    }
+    .card.travel-time .card-btn {
+      background: var(--blue);
+    }
+    .card.travel-time.pos-front:hover .card-btn {
+      background: #0D47A1;
+    }
+    .card.waiting .card-btn {
+      background: var(--amber);
+    }
+    .card.waiting.pos-front:hover .card-btn {
+      background: #E65100;
+    }
+    .card.vehicle-size .card-btn {
+      background: var(--purple);
+    }
+    .card.vehicle-size.pos-front:hover .card-btn {
+      background: #4A148C;
+    }
+    .card.broken-truck .card-btn {
+      background: #C62828;
+    }
+    .card.broken-truck.pos-front:hover .card-btn {
+      background: #8E0000;
+    }
+    .card.broken-truck .card-icon {
+      background: #FFEBEE;
+      color: #C62828;
+    }
+    .card.future-update .card-btn {
+      background: var(--muted);
+    }
+    .card.future-update.pos-front:hover .card-btn {
+      background: #004113;
+    }
+
+    .carousel-controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      margin: 8px auto 4px;
+    }
+    .nav-btn {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      border: 2px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 1.35rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.2s, border-color 0.2s, transform 0.15s, color 0.2s;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+    }
+    .nav-btn:hover {
+      background: var(--jt-red);
+      border-color: var(--jt-red);
+      color: #fff;
+      transform: scale(1.08);
+    }
+    .nav-btn:active { transform: scale(0.96); }
+
+    .dots {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #D0D0D0;
+      border: none;
+      cursor: pointer;
+      padding: 0;
+      transition: background 0.25s, transform 0.25s;
+    }
+    .dot.active {
+      background: var(--jt-red);
+      transform: scale(1.25);
+    }
+    .dot:hover:not(.active) { background: #A0A0A0; }
+
+    .hint {
+      text-align: center;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+    .hint kbd {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: #eee;
+      border: 1px solid #ddd;
+      font-size: 0.78rem;
+      font-family: inherit;
+    }
+
+    footer {
+      text-align: center;
+      padding: 18px 16px;
+      font-size: 0.62rem;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+      background: var(--card);
+    }
+    footer strong {
+      color: var(--text);
+    }
+
+    @media (max-width: 700px) {
+      .header h1 { font-size: 1.2rem; }
+      .header-left { gap: 16px; }
+      .logo-gif { margin-left: 0; width: 64px; height: 64px; }
+      .container { padding: 24px 14px 36px; }
+      .card { width: 260px; padding: 22px 18px 20px; }
+      .carousel-stage { height: 400px; }
+      .card.pos-left {
+        transform: translateX(-120px) translateZ(-40px) rotateY(26deg) scale(0.78);
+      }
+      .card.pos-right {
+        transform: translateX(120px) translateZ(-40px) rotateY(-26deg) scale(0.78);
+      }
+      .card.pos-far-left,
+      .card.pos-far-right {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .card.pos-front {
+        transform: translateX(0) translateZ(40px) rotateY(0deg) scale(1);
+      }
+    }
+
+
+    /* QR in header (own PNG) */
+    .header { position: relative; }
+    .header-qr {
+      position: absolute;
+      top: 10px;
+      right: 12px;
+      z-index: 5;
+      cursor: pointer;
+      background: #fff;
+      border-radius: 8px;
+      padding: 4px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+      border: none;
+      line-height: 0;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .header-qr:hover {
+      transform: scale(1.06);
+      box-shadow: 0 4px 14px rgba(0,0,0,0.28);
+    }
+    .header-qr img {
+      width: 52px;
+      height: 52px;
+      display: block;
+      border-radius: 4px;
+      object-fit: contain;
+    }
+    .header-qr span {
+      display: block;
+      font-size: 0.62rem;
+      color: #B8000E;
+      font-weight: 700;
+      text-align: center;
+      margin-top: 2px;
+      line-height: 1.1;
+    }
+    #qrLightbox {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 10000;
+      background: rgba(0,0,0,0.72);
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      cursor: pointer;
+    }
+    #qrLightbox.open { display: flex; }
+    #qrLightbox .qr-box {
+      background: #fff;
+      border-radius: 16px;
+      padding: 20px 20px 16px;
+      text-align: center;
+      max-width: 92vw;
+      box-shadow: 0 16px 48px rgba(0,0,0,0.35);
+      cursor: default;
+    }
+    #qrLightbox .qr-box img {
+      width: min(280px, 70vw);
+      height: auto;
+      display: block;
+      margin: 0 auto 12px;
+      object-fit: contain;
+    }
+    #qrLightbox .qr-box .qr-hint {
+      font-size: 0.78rem;
+      color: #757575;
+    }
+    @media (max-width: 700px) {
+      .header-qr img { width: 40px; height: 40px; }
+      .header-qr { top: 8px; right: 8px; padding: 3px; }
+    }
+
+    /* ===== Login gate ===== */
+    #loginGate {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: linear-gradient(145deg, #B8000E 0%, #E60012 45%, #7f0a12 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    #loginGate.hidden { display: none; }
+    .login-card {
+      position: relative;
+      overflow: visible;
+      background: #fff;
+      width: 100%;
+      max-width: 380px;
+      border-radius: 16px;
+      padding: 32px 28px 28px;
+      box-shadow: 0 16px 48px rgba(0,0,0,0.28);
+    }
+    .login-peek {
+      position: absolute;
+      z-index: 2;
+      pointer-events: none;
+      user-select: none;
+    }
+.login-peek-luffy {
+  left: -77px;
+  top: 42%;
+  transform: translateY(-50%) rotate(-24deg);
+  width: 110px;
+  height: auto;
+  filter: drop-shadow(2px 4px 8px rgba(0,0,0,0.25));
+}
+    @media (max-width: 520px) {
+      .login-peek-luffy { left: -28px; width: 78px; }
+    }
+    .login-card .login-logo {
+      width: 52px; height: 52px;
+      background: var(--jt-red);
+      color: #fff;
+      border-radius: 12px;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 900; font-size: 1.15rem;
+      margin: 0 auto 14px;
+    }
+    .login-card h2 {
+      text-align: center;
+      font-size: 1.25rem;
+      margin-bottom: 4px;
+      color: var(--text);
+    }
+    .login-card .login-sub {
+      text-align: center;
+      font-size: 0.88rem;
+      color: var(--muted);
+      margin-bottom: 22px;
+    }
+    .login-card label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .login-card input {
+      width: 100%;
+      padding: 11px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 0.95rem;
+      margin-bottom: 14px;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    .login-card input:focus {
+      border-color: var(--jt-red);
+      box-shadow: 0 0 0 3px rgba(230,0,18,0.12);
+    }
+    .login-card button {
+      width: 100%;
+      padding: 12px;
+      background: var(--jt-red);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      font-size: 0.95rem;
+      font-weight: 700;
+      cursor: pointer;
+      margin-top: 4px;
+      transition: background 0.15s;
+    }
+    .login-card button:hover { background: var(--jt-red-dark); }
+    .login-error {
+      display: none;
+      background: #FFEBEE;
+      color: #C62828;
+      font-size: 0.85rem;
+      padding: 10px 12px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+      text-align: center;
+    }
+    .login-error.show { display: block; }
+    body.locked > :not(#loginGate) {
+      visibility: hidden;
+    }
+
+
+    
+    /* ---- Hub side panel (3-line hamburger) ---- */
+    .hub-menu-btn {
+      position: fixed;
+      top: 18px;
+      left: 16px;
+      z-index: 1200;
+      width: 44px;
+      height: 44px;
+      border: none;
+      border-radius: 12px;
+      background: rgba(255,255,255,0.95);
+      box-shadow: 0 4px 16px rgba(0,0,0,0.18);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 0;
+      transition: transform 0.15s, background 0.15s;
+    }
+    .hub-menu-btn:hover { transform: scale(1.06); background: #fff; }
+    .hub-menu-btn span {
+      display: block;
+      width: 20px;
+      height: 2.5px;
+      background: var(--jt-red, #E60012);
+      border-radius: 2px;
+      transition: transform 0.2s, opacity 0.2s;
+    }
+    .hub-menu-btn.open span:nth-child(1) { transform: translateY(7.5px) rotate(45deg); }
+    .hub-menu-btn.open span:nth-child(2) { opacity: 0; }
+    .hub-menu-btn.open span:nth-child(3) { transform: translateY(-7.5px) rotate(-45deg); }
+
+    .hub-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.35);
+      z-index: 1140;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s;
+    }
+    .hub-backdrop.show { opacity: 1; pointer-events: auto; }
+
+    .hub-side-panel {
+      position: fixed;
+      top: 0;
+      left: 0;
+      height: 100vh;
+      width: min(300px, 86vw);
+      background: #fff;
+      z-index: 1150;
+      box-shadow: 8px 0 32px rgba(0,0,0,0.18);
+      transform: translateX(-105%);
+      transition: transform 0.28s ease;
+      display: flex;
+      flex-direction: column;
+    }
+    .hub-side-panel.open { transform: translateX(0); }
+    .hub-panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 18px 16px 12px;
+      border-bottom: 1px solid var(--border, #eee);
+      color: var(--jt-red-dark, #B8000E);
+      font-size: 1.05rem;
+    }
+    .hub-panel-close {
+      width: 32px;
+      height: 32px;
+      border: none;
+      border-radius: 50%;
+      background: #f3f3f3;
+      font-size: 1.25rem;
+      cursor: pointer;
+      line-height: 1;
+      color: #666;
+    }
+    .hub-panel-close:hover { background: var(--jt-red-light, #ffe5e5); color: var(--jt-red); }
+    .hub-panel-body {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .hub-nav-btn {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      width: 100%;
+      text-align: left;
+      padding: 14px 16px;
+      border: 1px solid var(--border, #e8e8e8);
+      border-radius: 14px;
+      background: #fafafa;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, transform 0.15s;
+    }
+    .hub-nav-btn:hover {
+      background: var(--jt-red-light, #fff0f0);
+      border-color: var(--jt-red-soft, #ffb3b3);
+      transform: translateY(-1px);
+    }
+    .hub-nav-icon { font-size: 1.6rem; line-height: 1; }
+    .hub-nav-text { display: flex; flex-direction: column; gap: 2px; }
+    .hub-nav-title {
+      font-weight: 700;
+      font-size: 1rem;
+      color: var(--jt-red-dark, #B8000E);
+    }
+    .hub-nav-sub {
+      font-size: 0.78rem;
+      color: var(--muted, #888);
+    }
+
+/* ===== Floating Branch Hub Button in Lower Left ===== */
+    .btn-branch-hub {
+      position: fixed;
+      bottom: 20px;
+      left: 20px;
+      z-index: 999;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 16px;
+      border: none;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #1565C0, #0D47A1);
+      color: #fff;
+      font-weight: 800;
+      font-size: 0.85rem;
+      cursor: pointer;
+      box-shadow: 0 4px 16px rgba(13, 71, 161, 0.35);
+      transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s;
+      white-space: nowrap;
+    }
+    .btn-branch-hub:hover {
+      transform: translateY(-2px);
+      filter: brightness(1.05);
+      box-shadow: 0 6px 20px rgba(13, 71, 161, 0.45);
+    }
+    .btn-branch-hub:active { transform: scale(0.97); }
+    .btn-branch-hub .bh-ico { font-size: 1rem; line-height: 1; }
+
+    /* Luffy runs across the live Main Hub (hub stays visible underneath) */
+    #hubTransition {
+      position: fixed;
+      inset: 0;
+      z-index: 99999;
+      display: none;
+      background: transparent;
+      overflow: hidden;
+      pointer-events: none;
+    }
+    #hubTransition.show { display: block; }
+    #hubTransition .hub-tx-track {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
+    #hubTransition .hub-tx-mover {
+      position: absolute;
+      top: 68%;
+      left: 0;
+      height: min(62vh, 520px);
+      width: auto;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      will-change: transform;
+      transform: translate(-120%, -40%);
+      filter: drop-shadow(0 10px 14px rgba(0,0,0,0.28));
+    }
+    #hubTransition.show .hub-tx-mover {
+      animation: luffyRunAcross 8.7s linear forwards;
+    }
+    @keyframes luffyRunAcross {
+      0%   { transform: translate(-120%, -40%); }
+      100% { transform: translate(100vw, -40%); }
+    }
+    #hubTransition .hub-tx-mover img {
+      height: 100%;
+      width: auto;
+      max-width: none;
+      object-fit: contain;
+      display: block;
+      user-select: none;
+      pointer-events: none;
+      /* soften plain white GIF background a bit against the hub */
+      mix-blend-mode: multiply;
+    }
+    #hubTransition .hub-tx-ui {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 18px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      z-index: 2;
+      pointer-events: none;
+    }
+    #hubTransition .hub-tx-label {
+      color: #fff;
+      font-weight: 800;
+      font-size: 0.95rem;
+      letter-spacing: 0.04em;
+      opacity: 0.95;
+      text-shadow: 0 2px 10px rgba(0,0,0,0.65);
+      background: rgba(230, 0, 18, 0.88);
+      padding: 8px 16px;
+      border-radius: 999px;
+    }
+    #hubTransition .hub-tx-skip {
+      pointer-events: auto;
+      background: rgba(0,0,0,0.55);
+      border: 1px solid rgba(255,255,255,0.45);
+      color: #fff;
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    #hubTransition .hub-tx-skip:hover { background: rgba(0,0,0,0.75); }
+
+  </style>
 </head>
-<body>
+<body class="locked">
+
+  <!-- Password gate (SHA-256 hash — password is not stored in plain text) -->
+  <div id="loginGate">
+    <div class="login-card">
+      <img src="SideZorro.png" alt="" class="login-peek login-peek-luffy">
+      <div> <img src="JNTLogo.png" alt="J&T Express Logo" class="Password"
+  style="width:120px;height:auto;object-fit:contain;display:block;margin:0 auto 16px;border-radius:10px;">
+             </div>
+      <h2>Mainline Analyzers</h2>
+      <p class="login-sub">Enter password to continue</p>
+      <div id="loginError" class="login-error">Incorrect password. Please try again.</div>
+      <label for="loginPass">Password</label>
+      <input type="password" id="loginPass" placeholder="Password" autocomplete="current-password">
+      <button type="button" id="loginBtn">Unlock</button>
+    </div>
+  </div>
+
 
   <header class="header">
-    <div class="header-inner header-centered">
-      <img src="jt-logo.gif" alt="J&T" class="logo-gif"
-           onerror="this.style.display='none'; var f=this.nextElementSibling; if(f) f.style.display='flex';">
+    <div class="header-left">
+      <img src="jt-logo.gif" alt="J&T Express Logo" class="logo-gif"
+           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
       <div class="logo logo-fallback" style="display:none;">J&T</div>
-      <h1>Supervisor Performance Hub</h1>
+      <h1>Mainline Performance Analyzers</h1>
+    </div>
+    <div class="header-actions">
+      <button type="button" class="header-qr" id="headerQrBtn" title="Scan QR code">
+        <img src="MainQR.png" alt="QR code">
+        <span>Scan</span>
+      </button>
     </div>
   </header>
 
+  
   <!-- Hub side panel (hamburger) -->
   <button type="button" class="hub-menu-btn" id="btnHubMenu" title="Open hubs" aria-label="Open hubs">
     <span></span><span></span><span></span>
@@ -29,13 +887,6 @@
       <button type="button" class="hub-panel-close" id="btnHubClose" title="Close">×</button>
     </div>
     <div class="hub-panel-body">
-      <button type="button" class="hub-nav-btn" data-hub-url="https://mainline-analyzer.vercel.app/" data-hub-name="MainHub">
-        <span class="hub-nav-icon">🏴‍☠️</span>
-        <span class="hub-nav-text">
-          <span class="hub-nav-title">MainHub</span>
-          <span class="hub-nav-sub">Mainline analyzers</span>
-        </span>
-      </button>
       <button type="button" class="hub-nav-btn" data-hub-url="https://branch-hub-eta.vercel.app/" data-hub-name="BranchHub">
         <span class="hub-nav-icon">🌿</span>
         <span class="hub-nav-text">
@@ -50,303 +901,441 @@
           <span class="hub-nav-sub">SLU penalties & rates</span>
         </span>
       </button>
+
+      <button type="button" class="hub-nav-btn" data-hub-url="https://supervisorhub.vercel.app/" data-hub-name="SupervisorHub">
+        <span class="hub-nav-icon">👤</span>
+        <span class="hub-nav-text">
+          <span class="hub-nav-title">Supervisor KPI</span>
+          <span class="hub-nav-sub">Supervisor Performance Indicator</span>
+        </span>
+      </button>
     </div>
   </aside>
 
-  <div class="sph-tabs-wrap">
-    <nav class="sph-tabs" role="tablist">
-      <button type="button" class="sph-tab active" data-module="overall" role="tab" aria-selected="true">
-        <span class="sph-tab-ico">📊</span> Overall KPI
-        <span class="sph-tab-status" data-status="overall">No data</span>
-      </button>
-      <button type="button" class="sph-tab" data-module="mtt" role="tab" aria-selected="false">
-        <span class="sph-tab-ico">🛣️</span> Mainline Travel Time
-        <span class="sph-tab-status" data-status="mtt">No data</span>
-      </button>
-      <button type="button" class="sph-tab" data-module="blt" role="tab" aria-selected="false">
-        <span class="sph-tab-ico">🚚</span> Branchline Travel Time
-        <span class="sph-tab-status" data-status="blt">No data</span>
-      </button>
-      <button type="button" class="sph-tab" data-module="bau" role="tab" aria-selected="false">
-        <span class="sph-tab-ico">📱</span> App Usage
-        <span class="sph-tab-status" data-status="bau">No data</span>
-      </button>
-      <button type="button" class="sph-tab" data-module="bdr" role="tab" aria-selected="false">
-        <span class="sph-tab-ico">🚪</span> Departure Rate
-        <span class="sph-tab-status" data-status="bdr">No data</span>
-      </button>
-      <button type="button" class="sph-tab" data-module="wfd" role="tab" aria-selected="false">
-        <span class="sph-tab-ico">⏱️</span> Waiting for Departure
-        <span class="sph-tab-status" data-status="wfd">No data</span>
-      </button>
-    </nav>
-  </div>
+  <!-- Floating Branch Hub Button in Lower Left -->
+  <!--<button type="button" class="btn-branch-hub" id="btnBranchHub" title="Open Branch Hub">
+    <span class="bh-ico">🔗</span>
+    <span>Branch Hub</span>
+  </button>-->
 
-  <div id="loading" class="loading hidden">
-    <div class="spinner"></div>
-    <div id="loadingMsg">Reading Excel…</div>
+  <div id="qrLightbox" role="dialog" aria-label="Enlarged QR code">
+    <div class="qr-box" onclick="event.stopPropagation()">
+      <img src="MainQR.png" alt="QR code large">
+      <p class="qr-hint">Scan with your phone · click outside to close</p>
+    </div>
   </div>
 
   <main class="container">
-    <div class="sph-upload-shell" id="sphUploadShell">
-      <button type="button" class="sph-upload-toggle" id="sphUploadToggle" aria-expanded="true" title="Show / hide upload">
-        <span class="sph-upload-toggle-label">Upload files</span>
-        <span class="sph-upload-toggle-chevron" aria-hidden="true">▾</span>
-      </button>
-      <div class="sph-upload-body" id="sphUploadBody">
-        <div class="upload-box sph-global-upload" id="dropZone-global">
-          <img src="upload-file.gif" alt="" class="upload-gif"
-               onerror="this.style.display='none'">
-          <strong>Drop Excel files here</strong>
-          <p>or click to browse</p>
-          <input type="file" id="fileInput-global" accept=".xlsx,.xls,.csv" multiple>
+    <div class="intro">
+      <h2>ㅤㅤㅤㅤㅤㅤㅤㅤㅤ</h2>
+    </div>
+
+    <div class="carousel-wrap">
+      <div class="carousel-stage" id="carouselStage">
+
+<a class="card loading-rate" href="LoadingRateAnalyzer.html" data-index="0" title="Open Loading Rate Analyzer">
+  <img src="Packing.gif" alt="Loading Rate"
+       style="width:100%;height:200px;border-radius:1px 1px 0 0;display:block;margin:-28px -24px 16px -24px;width:calc(100% + 48px);">
+       <h3 style="text-align: center;">Loading Rate</h3>
+        <p>
+          Analyze SLU loading tickets, average loading time, branch impact, and daily trends.
+          Compare previous day vs latest day with route filters.
+        </p>
+        <div class="card-meta">
+          <span class="badge target">Target focus</span>
+          <span class="badge">Branch impact</span>
+          <span class="badge">Daily trend</span>
         </div>
-        <div id="globalUploadStatus" class="date-info sph-upload-status"></div>
+        <div class="card-btn">Open Loading Rate →</div>
+      </a>
+
+<a class="card travel-time" href="MainlineTravelTimeAnalyzer.html" data-index="1" title="Open Mainline Travel Time Analyzer">
+  <img src="DeliveryTruck.gif" alt="Mainline Travel Time" style="width:100%;height:200px;border-radius:1px 1px 0 0;display:block;margin:-28px -24px 16px -24px;width:calc(100% + 48px);">
+  <h3 style="text-align:center;">Mainline Travel Time</h3>
+        <p>
+          Measure on-time performance for Luzon / VisMin routes, delay reasons,
+          and top contributors. Supports Overall, Luzon, and VisMin filters.
+        </p>
+        <div class="card-meta">
+          <span class="badge target">Overall 96%</span>
+          <span class="badge target">Luzon 97%</span>
+          <span class="badge target">VisMin 85%</span>
+        </div>
+        <div class="card-btn">Open Travel Time →</div>
+      </a>
+
+<a class="card waiting" href="WaitingForDepartureAnalyzer.html" data-index="2" title="Open Waiting for Departure Analyzer">
+  <img src="Waiting2.gif" alt="Waiting for Departure" style="width:100%;height:200px;border-radius:12px 12px 0 0;display:block;margin:-28px -24px 16px -24px;width:calc(100% + 48px);">
+        <h3 style="text-align: center;">Waiting for Departure</h3>
+        <p>
+          Track sealing / finish-to-ATD interval (≤ 30 min = on-time).
+          View metrics by DC, Supervisor, Route, and Carrier with date comparison.
+        </p>
+        <div class="card-meta">
+          <span class="badge target">Target 97%</span>
+          <span class="badge">By DC / Supervisor</span>
+          <span class="badge">Late detail</span>
+        </div>
+        <div class="card-btn">Waiting for Departure →</div>
+      </a>
+
+    <a class="card vehicle-size" href="VehicleSizeAccuracyAnalyzer.html" data-index="3" title="Open Vehicle Size Accuracy Analyzer">
+  <img src="Accuracy.gif" alt="Vehicle Size Accuracy"style="width:100%;height:200px;border-radius:12px 12px 0 0;display:block;margin:-28px -24px 16px -24px;width:calc(100% + 48px);">
+  <h3 style="text-align:center;">Vehicle Size Accuracy</h3>
+        <p>
+          Check planned vs actual vehicle size accuracy. Compare days, filter by area,
+          and review mismatch detail with daily history (Target 97%).
+        </p>
+        <div class="card-meta">
+          <span class="badge target">Target 97%</span>
+          <span class="badge">By area</span>
+          <span class="badge">Mismatch detail</span>
+        </div>
+        <div class="card-btn">Open Vehicle Size Accuracy →</div>
+      </a>
+
+<a class="card broken-truck" href="BrokenTruckAnalyzer.html" data-index="4" title="Open Broken Truck Analyzer">
+  <img src="Broken.gif" alt="Broken Truck"
+       style="width:100%;height:200px;border-radius:12px 12px 0 0;display:block;margin:-28px -24px 16px -24px;width:calc(100% + 48px);opacity:0.95;"
+       onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+  <div class="card-icon" style="display:none;margin-left:auto;margin-right:auto;">🚛</div>
+  <h3 style="text-align:center;">Broken Truck</h3>
+        <p>
+          VisMin / Cabuyao broken truck monitoring: monthly counts, downtime,
+          reason groups, trucker breakdown, charts, and full incident detail on click.
+        </p>
+        <div class="card-meta">
+          <span class="badge">Monthly trend</span>
+          <span class="badge">By reason / trucker</span>
+          <span class="badge">Export Excel</span>
+        </div>
+        <div class="card-btn">Open Broken Truck →</div>
+      </a>
+
+<a class="card future-update" href="FutureUpdate.html" data-index="5" title=" Future Update">
+  <div class="card-icon" style="margin:0 auto 12px;width:72px;height:72px;border-radius:16px;background:#FFEBEE;display:flex;align-items:center;justify-content:center;font-size:2rem;">📑</div>
+  <h3 style="text-align:center;">Future Update</h3>
+        <p>
+ ㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤ
+ ㅤㅤㅤㅤㅤㅤㅤㅤㅤ
+ ㅤㅤㅤㅤㅤㅤㅤㅤㅤ
+ ㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤ ㅤㅤㅤㅤㅤㅤㅤㅤㅤ
+  ㅤㅤㅤㅤㅤㅤㅤㅤㅤ
+   ㅤㅤㅤㅤㅤㅤㅤㅤㅤ
+    ㅤㅤㅤㅤㅤㅤㅤㅤㅤ ㅤㅤㅤㅤㅤㅤㅤㅤㅤ
+     ㅤㅤㅤㅤㅤㅤㅤㅤㅤ
+      ㅤㅤㅤㅤㅤㅤㅤㅤㅤ
+
+
+        </p>
+        <div class="card-meta">
+          <span class="badge target"></span>
+          <span class="badge"></span>
+          <span class="badge"></span>
+        </div>
+        <div class="card-btn">Future Update →</div>
+      </a>
+
       </div>
     </div>
 
-    <!-- OVERALL -->
-    <section class="sph-panel active" data-module="overall">
-      <div class="card">
-        <div class="tr-head-row">
-          <div>
-            <h2><span class="icon">📊</span> Fleet SPV Overall KPI</h2>
-          </div>
-          <span class="sup-period-badge" id="overallPeriodBadge">All dates</span>
-        </div>
-        <div class="pe-toolbar" style="margin-top:10px;">
-          <div>
-            <label class="pe-label" for="overallPeriodMode">Period</label>
-            <select id="overallPeriodMode">
-              <option value="all">All dates</option>
-              <option value="week">Week</option>
-              <option value="month">Month</option>
-            </select>
-          </div>
-          <div id="overallPeriodWeekWrap" class="hidden">
-            <label class="pe-label" for="overallPeriodWeek">Week</label>
-            <select id="overallPeriodWeek"></select>
-          </div>
-          <div id="overallPeriodMonthWrap" class="hidden">
-            <label class="pe-label" for="overallPeriodMonth">Month</label>
-            <select id="overallPeriodMonth"></select>
-          </div>
-          <button type="button" class="wm-export-btn" id="overallSupExport">Export Excel</button>
-        </div>
-        <div id="overallView" style="margin-top:14px;"></div>
+    <div class="carousel-controls" style="margin-top:90px;">
+      <button type="button" class="nav-btn" id="btnPrev" aria-label="Previous">‹</button>
+      <div class="dots" id="dots">
+        <button type="button" class="dot active" data-go="0" aria-label="Loading Rate"></button>
+        <button type="button" class="dot" data-go="1" aria-label="Travel Time"></button>
+        <button type="button" class="dot" data-go="2" aria-label="Waiting for Departure"></button>
+        <button type="button" class="dot" data-go="3" aria-label="Vehicle Size Accuracy"></button>
+        <button type="button" class="dot" data-go="4" aria-label="Broken Truck"></button>
+        <button type="button" class="dot" data-go="5" aria-label="Future Update"></button>
       </div>
-    </section>
-
-    <!-- MAINLINE -->
-    <section class="sph-panel" data-module="mtt">
-      <div class="card">
-        <div class="tr-head-row">
-          <div>
-            <h2><span class="icon">🛣️</span> Mainline Travel Time</h2>
-          </div>
-          <span class="sup-period-badge" id="supPeriodBadge">All dates</span>
-        </div>
-        <div class="pe-toolbar" style="margin-top:10px;">
-          <div class="pe-subtabs">
-            <button type="button" class="mtt-sup-subtab pe-subtab active" data-sup-sheet="overview">Overview</button>
-            <button type="button" class="mtt-sup-subtab pe-subtab" data-sup-sheet="overall">Overall</button>
-            <button type="button" class="mtt-sup-subtab pe-subtab" data-sup-sheet="luzon">Luzon</button>
-            <button type="button" class="mtt-sup-subtab pe-subtab" data-sup-sheet="vismin">VisMin</button>
-          </div>
-          <div>
-            <label class="pe-label" for="supPeriodMode">Period</label>
-            <select id="supPeriodMode">
-              <option value="all">All dates</option>
-              <option value="week">Week</option>
-              <option value="month">Month</option>
-            </select>
-          </div>
-          <div id="supPeriodWeekWrap" class="hidden">
-            <label class="pe-label" for="supPeriodWeek">Week</label>
-            <select id="supPeriodWeek"></select>
-          </div>
-          <div id="supPeriodMonthWrap" class="hidden">
-            <label class="pe-label" for="supPeriodMonth">Month</label>
-            <select id="supPeriodMonth"></select>
-          </div>
-          <button type="button" class="wm-export-btn" id="mttSupExport">Export CSV</button>
-        </div>
-        <div id="mttSupView" style="margin-top:14px;"></div>
-      </div>
-    </section>
-
-    <!-- BRANCHLINE TRAVEL -->
-    <section class="sph-panel" data-module="blt">
-      <div class="card">
-        <div class="tr-head-row">
-          <div>
-            <h2><span class="icon">🚚</span> Branchline Travel Time</h2>
-          </div>
-          <span class="sup-period-badge" id="bltSupPeriodBadge">All dates</span>
-        </div>
-        <div class="pe-toolbar" style="margin-top:10px;">
-          <div class="pe-subtabs">
-            <button type="button" class="blt-sup-subtab pe-subtab active" data-blt-sup-sheet="overview">Overview</button>
-            <button type="button" class="blt-sup-subtab pe-subtab" data-blt-sup-sheet="supHub">Supervisor</button>
-            <button type="button" class="blt-sup-subtab pe-subtab" data-blt-sup-sheet="bulk">Bulk</button>
-            <button type="button" class="blt-sup-subtab pe-subtab" data-blt-sup-sheet="collection">Collection</button>
-          </div>
-          <div>
-            <label class="pe-label" for="bltSupPeriodMode">Period</label>
-            <select id="bltSupPeriodMode">
-              <option value="all">All dates</option>
-              <option value="week">Week</option>
-              <option value="month">Month</option>
-            </select>
-          </div>
-          <div id="bltSupPeriodWeekWrap" class="hidden">
-            <label class="pe-label" for="bltSupPeriodWeek">Week</label>
-            <select id="bltSupPeriodWeek"></select>
-          </div>
-          <div id="bltSupPeriodMonthWrap" class="hidden">
-            <label class="pe-label" for="bltSupPeriodMonth">Month</label>
-            <select id="bltSupPeriodMonth"></select>
-          </div>
-          <button type="button" class="wm-export-btn" id="bltSupExport">Export CSV</button>
-        </div>
-        <div id="bltSupView" style="margin-top:14px;"></div>
-      </div>
-    </section>
-
-    <!-- APP USAGE -->
-    <section class="sph-panel" data-module="bau">
-      <div class="card">
-        <div class="tr-head-row">
-          <div>
-            <h2><span class="icon">📱</span> App Usage</h2>
-          </div>
-          <span class="sup-period-badge" id="bauSupPeriodBadge">All dates</span>
-        </div>
-        <div class="pe-toolbar" style="margin-top:10px;">
-          <div class="pe-subtabs">
-            <button type="button" class="bau-sup-subtab pe-subtab active" data-bau-sup-sheet="overview">Overview</button>
-            <button type="button" class="bau-sup-subtab pe-subtab" data-bau-sup-sheet="supHub">Supervisor</button>
-            <button type="button" class="bau-sup-subtab pe-subtab" data-bau-sup-sheet="bulk">Bulk</button>
-            <button type="button" class="bau-sup-subtab pe-subtab" data-bau-sup-sheet="collection">Collection</button>
-          </div>
-          <div>
-            <label class="pe-label" for="bauSupPeriodMode">Period</label>
-            <select id="bauSupPeriodMode">
-              <option value="all">All dates</option>
-              <option value="week">Week</option>
-              <option value="month">Month</option>
-            </select>
-          </div>
-          <div id="bauSupPeriodWeekWrap" class="hidden">
-            <label class="pe-label" for="bauSupPeriodWeek">Week</label>
-            <select id="bauSupPeriodWeek"></select>
-          </div>
-          <div id="bauSupPeriodMonthWrap" class="hidden">
-            <label class="pe-label" for="bauSupPeriodMonth">Month</label>
-            <select id="bauSupPeriodMonth"></select>
-          </div>
-          <button type="button" class="wm-export-btn" id="bauSupExport">Export CSV</button>
-        </div>
-        <div id="bauSupView" style="margin-top:14px;"></div>
-      </div>
-    </section>
-
-    <!-- DEPARTURE -->
-    <section class="sph-panel" data-module="bdr">
-      <div class="card">
-        <div class="tr-head-row">
-          <div>
-            <h2><span class="icon">🚪</span> Departure Rate</h2>
-          </div>
-          <span class="sup-period-badge" id="bdrSupPeriodBadge">All dates</span>
-        </div>
-        <div class="pe-toolbar" style="margin-top:10px;">
-          <div class="pe-subtabs">
-            <button type="button" class="bdr-sup-subtab pe-subtab active" data-bdr-sup-sheet="overview">Overview</button>
-            <button type="button" class="bdr-sup-subtab pe-subtab" data-bdr-sup-sheet="supHub">Supervisor</button>
-            <button type="button" class="bdr-sup-subtab pe-subtab" data-bdr-sup-sheet="bulk">Bulk</button>
-            <button type="button" class="bdr-sup-subtab pe-subtab" data-bdr-sup-sheet="collection">Collection</button>
-          </div>
-          <div>
-            <label class="pe-label" for="bdrSupPeriodMode">Period</label>
-            <select id="bdrSupPeriodMode">
-              <option value="all">All dates</option>
-              <option value="week">Week</option>
-              <option value="month">Month</option>
-            </select>
-          </div>
-          <div id="bdrSupPeriodWeekWrap" class="hidden">
-            <label class="pe-label" for="bdrSupPeriodWeek">Week</label>
-            <select id="bdrSupPeriodWeek"></select>
-          </div>
-          <div id="bdrSupPeriodMonthWrap" class="hidden">
-            <label class="pe-label" for="bdrSupPeriodMonth">Month</label>
-            <select id="bdrSupPeriodMonth"></select>
-          </div>
-          <button type="button" class="wm-export-btn" id="bdrSupExport">Export CSV</button>
-        </div>
-        <div id="bdrSupView" style="margin-top:14px;"></div>
-      </div>
-    </section>
-
-    <!-- WAITING FOR DEPARTURE -->
-    <section class="sph-panel" data-module="wfd">
-      <div class="card">
-        <div class="tr-head-row">
-          <div>
-            <h2><span class="icon">⏱️</span> Waiting for Departure</h2>
-          </div>
-          <span class="sup-period-badge" id="wfdSupPeriodBadge">All dates</span>
-        </div>
-        <div class="pe-toolbar" style="margin-top:10px;">
-          <div class="pe-subtabs">
-            <button type="button" class="wfd-sup-subtab pe-subtab active" data-wfd-sup-sheet="overview">Overview</button>
-            <button type="button" class="wfd-sup-subtab pe-subtab" data-wfd-sup-sheet="supHub">By Supervisor</button>
-            <button type="button" class="wfd-sup-subtab pe-subtab" data-wfd-sup-sheet="byDc">By DC</button>
-          </div>
-          <div>
-            <label class="pe-label" for="wfdSupPeriodMode">Period</label>
-            <select id="wfdSupPeriodMode">
-              <option value="all">All dates</option>
-              <option value="week">Week</option>
-              <option value="month">Month</option>
-            </select>
-          </div>
-          <div id="wfdSupPeriodWeekWrap" class="hidden">
-            <label class="pe-label" for="wfdSupPeriodWeek">Week</label>
-            <select id="wfdSupPeriodWeek"></select>
-          </div>
-          <div id="wfdSupPeriodMonthWrap" class="hidden">
-            <label class="pe-label" for="wfdSupPeriodMonth">Month</label>
-            <select id="wfdSupPeriodMonth"></select>
-          </div>
-          <button type="button" class="wm-export-btn" id="wfdSupExport">Export CSV</button>
-        </div>
-        <div id="wfdSupView" style="margin-top:14px;"></div>
-      </div>
-    </section>
+      <button type="button" class="nav-btn" id="btnNext" aria-label="Next">›</button>
+    </div>
   </main>
 
-  <div id="mrTableExpandOverlay" class="mr-expand-overlay hidden" aria-hidden="true">
-    <div class="mr-expand-panel" role="dialog" aria-modal="true">
-      <div class="mr-expand-bar">
-        <strong id="mrTableExpandTitle">Expanded table</strong>
-        <button type="button" class="mr-expand-close" id="mrTableExpandClose" title="Close (Esc)">✕</button>
+  <footer>
+    ©2026 Vince Adesa · Mainline Performance Analyzer Hub
+  </footer>
+
+
+  <script>
+  (function () {
+    const PASS_HASH = "e28a35e454e8c0757935d4364278ef018a60ec7b9d88a28a00b011f213b9aed9";
+    const STORAGE_KEY = "slu_hub_unlocked";
+
+    const gate = document.getElementById("loginGate");
+    const input = document.getElementById("loginPass");
+    const btn = document.getElementById("loginBtn");
+    const err = document.getElementById("loginError");
+
+    async function sha256(text) {
+      const data = new TextEncoder().encode(text);
+      const buf = await crypto.subtle.digest("SHA-256", data);
+      return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    function unlock() {
+      document.body.classList.remove("locked");
+      if (gate) gate.classList.add("hidden");
+      try { sessionStorage.setItem(STORAGE_KEY, "1"); } catch (e) {}
+    }
+
+    async function tryLogin() {
+      err.classList.remove("show");
+      const value = (input.value || "").trim();
+      if (!value) {
+        err.textContent = "Please enter the password.";
+        err.classList.add("show");
+        return;
+      }
+      const hash = await sha256(value);
+      if (hash === PASS_HASH) {
+        unlock();
+      } else {
+        err.textContent = "Incorrect password. Please try again.";
+        err.classList.add("show");
+        input.select();
+      }
+    }
+
+    // Password rules:
+    // - Refresh (F5/reload) → ask again
+    // - Arrived via Branch Hub switch button (from= / tx=) → ask again
+    // - Back to Hub from an analyzer → keep unlocked
+    function shouldForceLogin() {
+      try {
+        var nav = performance.getEntriesByType && performance.getEntriesByType("navigation")[0];
+        if (nav && nav.type === "reload") return true;
+      } catch (e) {}
+      try {
+        var p = new URLSearchParams(window.location.search);
+        if (p.get("tx") === "1") return true;
+        if (p.get("from") === "branchhub" || p.get("from") === "mainhub") return true;
+      } catch (e) {}
+      return false;
+    }
+
+    function cleanSwitchParams() {
+      try {
+        var p = new URLSearchParams(window.location.search);
+        if (!p.get("tx") && !p.get("from")) return;
+        p.delete("tx");
+        p.delete("from");
+        var q = p.toString();
+        var url = window.location.pathname + (q ? "?" + q : "") + window.location.hash;
+        window.history.replaceState(null, "", url);
+      } catch (e) {}
+    }
+
+    if (shouldForceLogin()) {
+      try { sessionStorage.removeItem(STORAGE_KEY); } catch (e) {}
+      cleanSwitchParams();
+    } else {
+      try {
+        if (sessionStorage.getItem(STORAGE_KEY) === "1") unlock();
+      } catch (e) {}
+    }
+
+
+
+    btn.addEventListener("click", tryLogin);
+    input.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") tryLogin();
+    });
+    setTimeout(function () { input && input.focus(); }, 100);
+
+    /* ===== Carousel ===== */
+    const cards = Array.from(document.querySelectorAll(".carousel-stage .card"));
+    const dots = Array.from(document.querySelectorAll(".dot"));
+    const n = cards.length;
+    let active = 0;
+    let animating = false;
+
+    function posClass(offset) {
+      if (offset === 0) return "pos-front";
+      if (offset === -1) return "pos-left";
+      if (offset === 1) return "pos-right";
+      if (offset === -2) return "pos-far-left";
+      if (offset === 2) return "pos-far-right";
+      return "pos-back";
+    }
+
+    function normalizeOffset(i) {
+      let offset = i - active;
+      if (offset > Math.floor(n / 2)) offset -= n;
+      if (offset < -Math.floor(n / 2)) offset += n;
+      return offset;
+    }
+
+    function render() {
+      cards.forEach((card, i) => {
+        const offset = normalizeOffset(i);
+        card.classList.remove(
+          "pos-front", "pos-left", "pos-right",
+          "pos-far-left", "pos-far-right", "pos-back"
+        );
+        card.classList.add(posClass(offset));
+      });
+      dots.forEach((d, i) => d.classList.toggle("active", i === active));
+    }
+
+    function go(index) {
+      if (animating) return;
+      active = ((index % n) + n) % n;
+      animating = true;
+      render();
+      setTimeout(() => { animating = false; }, 500);
+    }
+
+    function next() { go(active + 1); }
+    function prev() { go(active - 1); }
+
+    document.getElementById("btnNext").addEventListener("click", next);
+    document.getElementById("btnPrev").addEventListener("click", prev);
+    dots.forEach(d => d.addEventListener("click", () => go(+d.dataset.go)));
+
+    cards.forEach((card, i) => {
+      card.addEventListener("click", function (e) {
+        if (i !== active) {
+          e.preventDefault();
+          go(i);
+        }
+      });
+    });
+
+    document.addEventListener("keydown", function (e) {
+      if (document.body.classList.contains("locked")) return;
+      if (e.key === "ArrowRight") { e.preventDefault(); next(); }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); prev(); }
+      else if (e.key === "Enter") {
+        const front = cards[active];
+        if (front && front.href) window.location.href = front.href;
+      }
+    });
+
+    let touchX = null;
+    const stage = document.getElementById("carouselStage");
+    stage.addEventListener("touchstart", (e) => {
+      touchX = e.changedTouches[0].screenX;
+    }, { passive: true });
+    stage.addEventListener("touchend", (e) => {
+      if (touchX == null) return;
+      const dx = e.changedTouches[0].screenX - touchX;
+      touchX = null;
+      if (Math.abs(dx) < 40) return;
+      if (dx < 0) next(); else prev();
+    }, { passive: true });
+
+    render();
+  })();
+  </script>
+
+
+  <script>
+  (function () {
+    var btn = document.getElementById('headerQrBtn');
+    var box = document.getElementById('qrLightbox');
+    if (btn && box) {
+      btn.addEventListener('click', function (e) {
+        e.preventDefault();
+        box.classList.add('open');
+      });
+      box.addEventListener('click', function () {
+        box.classList.remove('open');
+      });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') box.classList.remove('open');
+      });
+    }
+  })();
+  </script>
+
+
+  <!-- Branch Hub transition: Luffy runs across Main Hub (7.5s) -->
+  <div id="hubTransition" aria-hidden="true">
+    <div class="hub-tx-track">
+      <div class="hub-tx-mover" id="hubTxMover">
+        <img id="hubTxGif" src="Transition.gif" alt="Transition">
       </div>
-      <div id="mrTableExpandBody" class="mr-expand-scroll"></div>
+    </div>
+    <div class="hub-tx-ui">
+      <!--<div class="hub-tx-label" id="hubTxLabel">Luffy is heading to Branch Hub…</div>-->
+      <button type="button" class="hub-tx-skip" id="hubTxSkip">Skip</button>
     </div>
   </div>
 
-  <footer class="app-watermark">
-    ©2026 Vince Adesa · Supervisor Performance Hub
-  </footer>
+  <script>
+  (function () {
+    var BRANCH_HUB_URL = 'https://branch-hub-eta.vercel.app/';
+    var GIF_SRC = 'Transition.gif';
+    var DURATION_MS = 7500;
+    var OPEN_IN_SAME_TAB = true;
 
-  <script src="sphMainline.js"></script>
-  <script src="sphAppUsage.js"></script>
-  <script src="sphBranchline.js"></script>
-  <script src="sphWaiting.js"></script>
-  <script src="sphOverall.js"></script>
-  <script src="sphApp.js"></script>
+    var btn = document.getElementById('btnBranchHub');
+    var overlay = document.getElementById('hubTransition');
+    var mover = document.getElementById('hubTxMover');
+    var img = document.getElementById('hubTxGif');
+    var label = document.getElementById('hubTxLabel');
+    var skip = document.getElementById('hubTxSkip');
+    if (!btn || !overlay || !img) return;
+
+    var timer = null;
+    var going = false;
+
+    function goNow() {
+      if (going) return;
+      going = true;
+      if (timer) { clearTimeout(timer); timer = null; }
+      var url = BRANCH_HUB_URL + (BRANCH_HUB_URL.indexOf('?') >= 0 ? '&' : '?') + 'from=mainhub&tx=1';
+      if (OPEN_IN_SAME_TAB) {
+        window.location.href = url;
+      } else {
+        window.open(url, '_blank');
+        overlay.classList.remove('show');
+        overlay.setAttribute('aria-hidden', 'true');
+        if (mover) mover.style.animation = 'none';
+        going = false;
+      }
+    }
+
+    function playTransition() {
+      going = false;
+      if (timer) { clearTimeout(timer); timer = null; }
+
+      img.src = GIF_SRC + '?t=' + Date.now();
+
+      if (mover) {
+        mover.style.animation = 'none';
+        void mover.offsetWidth;
+        mover.style.animation = '';
+      }
+
+      overlay.classList.add('show');
+      overlay.setAttribute('aria-hidden', 'false');
+      if (label) label.textContent = 'Luffy is heading to Branch Hub…';
+
+      timer = setTimeout(goNow, DURATION_MS);
+    }
+
+    btn.addEventListener('click', function (e) {
+      e.preventDefault();
+      if (document.body.classList.contains('locked')) return;
+      playTransition();
+    });
+
+    if (skip) skip.addEventListener('click', function () { goNow(); });
+
+    document.addEventListener('keydown', function (e) {
+      if (!overlay.classList.contains('show')) return;
+      if (e.key === 'Escape' || e.key === 'Enter') {
+        e.preventDefault();
+        goNow();
+      }
+    });
+  })();
+  </script>
+
+
   <script>
   (function () {
     var btn = document.getElementById('btnHubMenu');
@@ -354,6 +1343,7 @@
     var backdrop = document.getElementById('hubBackdrop');
     var closeBtn = document.getElementById('btnHubClose');
     if (!btn || !panel) return;
+
     function openPanel() {
       panel.classList.add('open');
       if (backdrop) backdrop.classList.add('show');
@@ -370,22 +1360,31 @@
       if (panel.classList.contains('open')) closePanel();
       else openPanel();
     }
-    btn.addEventListener('click', function (e) { e.preventDefault(); togglePanel(); });
+
+    btn.addEventListener('click', function (e) {
+      e.preventDefault();
+      if (document.body.classList.contains('locked')) return;
+      togglePanel();
+    });
     if (closeBtn) closeBtn.addEventListener('click', closePanel);
     if (backdrop) backdrop.addEventListener('click', closePanel);
+
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && panel.classList.contains('open')) closePanel();
     });
+
     panel.querySelectorAll('.hub-nav-btn').forEach(function (nav) {
       nav.addEventListener('click', function () {
+        if (document.body.classList.contains('locked')) return;
         var url = nav.getAttribute('data-hub-url');
         if (!url) return;
         closePanel();
         var sep = url.indexOf('?') >= 0 ? '&' : '?';
-        window.location.href = url + sep + 'from=sph&tx=1';
+        window.location.href = url + sep + 'from=mainhub&tx=1';
       });
     });
   })();
   </script>
+
 </body>
 </html>
