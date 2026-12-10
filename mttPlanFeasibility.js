@@ -10,11 +10,14 @@ const MttPlanFeasibility = (() => {
   let onTimeFilter = 'ALL';
   let searchRoute = '';
   let sortMode = 'overrun-desc';
+  let tripTypeFilter = 'ALL'; // ALL | DIRECT | MULTI | BACKLOAD
   let selectedWeek = null;
   let selectedMonth = null;
   let chartTop = null;
   let chartScatter = null;
   let lastRows = [];
+  let lastAgg = [];
+  let lastPlanAgg = [];
 
   function pad2(n) { return String(n).padStart(2, '0'); }
 
@@ -40,6 +43,46 @@ const MttPlanFeasibility = (() => {
     return (st.storedRows || []).slice();
   }
 
+  function normText(v) {
+    return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().toUpperCase();
+  }
+
+  function isMultiDropRoute(route) {
+    const s = normText(route);
+    if (!s || s === '(BLANK)' || s === 'BLANK') return false;
+    if (s.indexOf('TWO DROP') >= 0 || s.indexOf('2 DROP') >= 0 || s.indexOf('TWODROP') >= 0) return true;
+    const parts = s.split(/[-–—_/,;|\s]+/).map(function (x) {
+      return x.replace(/\.0$/, '').trim();
+    }).filter(Boolean);
+    return parts.length >= 3;
+  }
+
+  function isBackloadRow(r) {
+    return [r && r.region, r && r.route, r && r.dcIntended].some(function (v) {
+      const u = normText(v);
+      return u.indexOf('BACKLOAD') >= 0 || u.indexOf('BACK LOAD') >= 0;
+    });
+  }
+
+  function isTwoDropsRow(r) {
+    const reg = normText(r && r.region);
+    if (reg === 'TWO DROPS' || reg.indexOf('TWO DROP') >= 0 || reg.indexOf('2 DROP') >= 0) return true;
+    return isMultiDropRoute(r && r.route);
+  }
+
+  function tripTypeOf(r) {
+    if (isBackloadRow(r)) return 'BACKLOAD';
+    if (isTwoDropsRow(r)) return 'MULTI';
+    return 'DIRECT';
+  }
+
+  function tripTypeLabel(t) {
+    if (t === 'DIRECT') return 'Direct';
+    if (t === 'MULTI') return 'Two drops';
+    if (t === 'BACKLOAD') return 'Backload';
+    return t || '—';
+  }
+
   function filteredBase() {
     let rows = getAllRows();
     if (scope === 'LUZON') rows = rows.filter(r => r.routeType === 'LUZON');
@@ -47,6 +90,10 @@ const MttPlanFeasibility = (() => {
 
     if (onTimeFilter === 'YES') rows = rows.filter(r => r.onTime === 'YES');
     else if (onTimeFilter === 'NO') rows = rows.filter(r => r.onTime === 'NO');
+
+    if (tripTypeFilter === 'DIRECT' || tripTypeFilter === 'MULTI' || tripTypeFilter === 'BACKLOAD') {
+      rows = rows.filter(r => tripTypeOf(r) === tripTypeFilter);
+    }
 
     if (periodMode === 'week' && selectedWeek) {
       rows = rows.filter(r => weekKey(r.dateKey) === selectedWeek);
@@ -74,6 +121,7 @@ const MttPlanFeasibility = (() => {
           route: key,
           region: r.region || '(blank)',
           type: r.routeType || 'OTHER',
+          tripTypeCounts: {},
           trips: 0,
           onTime: 0,
           late: 0,
@@ -88,6 +136,8 @@ const MttPlanFeasibility = (() => {
       const actual = Number(r.actualTT) || 0;
       const plan = Number(r.planTT) || 0;
       a.trips += 1;
+      const _tt = tripTypeOf(r);
+      a.tripTypeCounts[_tt] = (a.tripTypeCounts[_tt] || 0) + 1;
       if (r.onTime === 'YES') a.onTime += 1;
       else if (r.onTime === 'NO') a.late += 1;
       a.sumActual += actual;
@@ -110,10 +160,16 @@ const MttPlanFeasibility = (() => {
       const avgOverrunWhenLate = a.overPlan ? a.sumOverrun / a.overPlan : 0;
       // Feasibility score: lower is worse (more over plan)
       const feasible = avgPlan > 0 ? avgActual / avgPlan : null;
+      let tripType = 'DIRECT';
+      let best = -1;
+      Object.keys(a.tripTypeCounts || {}).forEach(function (k) {
+        if ((a.tripTypeCounts[k] || 0) > best) { best = a.tripTypeCounts[k]; tripType = k; }
+      });
       return {
         route: a.route,
         region: a.region,
         type: a.type,
+        tripType: tripType,
         trips: a.trips,
         onTime: a.onTime,
         late: a.late,
@@ -129,6 +185,65 @@ const MttPlanFeasibility = (() => {
         problemScore: (pctOver * 100) + Math.max(0, avgDiff) * 0.5 + (lateRate * 20)
       };
     });
+  }
+
+
+  function modeValue(arr) {
+    if (!arr || !arr.length) return null;
+    const counts = {};
+    arr.forEach(function (v) {
+      const k = String(+(Number(v).toFixed(6)));
+      counts[k] = (counts[k] || 0) + 1;
+    });
+    let bestK = null, bestN = -1;
+    Object.keys(counts).forEach(function (k) {
+      if (counts[k] > bestN) { bestN = counts[k]; bestK = k; }
+    });
+    return bestK == null ? null : Number(bestK);
+  }
+
+  function aggregatePlanByRoute(rows) {
+    const map = {};
+    rows.forEach(function (r) {
+      const key = (r.route || '(blank)').trim() || '(blank)';
+      if (!map[key]) {
+        map[key] = {
+          route: key,
+          region: r.region || '(blank)',
+          type: r.routeType || 'OTHER',
+          tripTypeCounts: {},
+          plans: [],
+          trips: 0
+        };
+      }
+      const a = map[key];
+      a.trips += 1;
+      const plan = Number(r.planTT);
+      if (!isNaN(plan) && plan > 0) a.plans.push(plan);
+      const tt = tripTypeOf(r);
+      a.tripTypeCounts[tt] = (a.tripTypeCounts[tt] || 0) + 1;
+      if (a.region === '(blank)' && r.region) a.region = r.region;
+    });
+    return Object.values(map).map(function (a) {
+      const plans = a.plans.slice().sort(function (x, y) { return x - y; });
+      let tripType = 'DIRECT', best = -1;
+      Object.keys(a.tripTypeCounts || {}).forEach(function (k) {
+        if ((a.tripTypeCounts[k] || 0) > best) { best = a.tripTypeCounts[k]; tripType = k; }
+      });
+      const distinct = new Set(plans.map(function (v) { return +(v.toFixed(6)); }));
+      return {
+        route: a.route,
+        region: a.region,
+        type: a.type,
+        tripType: tripType,
+        trips: a.trips,
+        minPlan: plans.length ? plans[0] : null,
+        maxPlan: plans.length ? plans[plans.length - 1] : null,
+        avgPlan: plans.length ? plans.reduce(function (s, v) { return s + v; }, 0) / plans.length : null,
+        modePlan: modeValue(plans),
+        distinctPlans: distinct.size
+      };
+    }).sort(function (a, b) { return a.route.localeCompare(b.route); });
   }
 
   function sortRows(list) {
@@ -179,9 +294,10 @@ const MttPlanFeasibility = (() => {
   }
 
   /** Format minutes (number) as H:MM:SS */
-  function fmtHms(mins) {
-    if (mins == null || isNaN(mins)) return '—';
-    const totalSec = Math.max(0, Math.round(Number(mins) * 60));
+  /** Decimal hours → H:MM:SS (Excel plan/actual TT is in hours) */
+  function fmtHms(hours) {
+    if (hours == null || hours === '' || isNaN(Number(hours))) return '—';
+    const totalSec = Math.max(0, Math.round(Math.abs(Number(hours)) * 3600));
     const h = Math.floor(totalSec / 3600);
     const m = Math.floor((totalSec % 3600) / 60);
     const s = totalSec % 60;
@@ -348,7 +464,8 @@ const MttPlanFeasibility = (() => {
         <td>${i + 1}</td>
         <td><strong>${escapeHtml(r.route)}</strong></td>
         <td>${escapeHtml(r.region)}</td>
-        <td><span class="pf-type-pill">${r.type}</span></td>
+        <td><span class="pf-type-pill">${escapeHtml(tripTypeLabel(r.tripType))}</span></td>
+        <td><span class="pf-type-pill">${escapeHtml(r.type)}</span></td>
         <td>${r.trips}</td>
         <td class="pf-ontime-cell">${r.onTime}</td>
         <td class="pf-late-cell">${r.late}</td>
@@ -367,6 +484,33 @@ const MttPlanFeasibility = (() => {
     if (!nums.length) return 1;
     const m = Math.max(...nums, 0);
     return m <= 0 ? 1 : m * 1.15 + 1;
+  }
+
+  function renderPlanTable(list) {
+    const body = document.getElementById('pfPlanTableBody');
+    const count = document.getElementById('pfPlanTableCount');
+    if (!body) return;
+    if (!list || !list.length) {
+      body.innerHTML = '<tr><td colspan="11">No routes match the current filters.</td></tr>';
+      if (count) count.textContent = '0 routes';
+      return;
+    }
+    body.innerHTML = list.map(function (r, i) {
+      return '<tr>' +
+        '<td>' + (i + 1) + '</td>' +
+        '<td><strong>' + escapeHtml(r.route) + '</strong></td>' +
+        '<td>' + escapeHtml(r.region) + '</td>' +
+        '<td><span class="pf-type-pill">' + escapeHtml(tripTypeLabel(r.tripType)) + '</span></td>' +
+        '<td><span class="pf-type-pill">' + escapeHtml(r.type) + '</span></td>' +
+        '<td>' + r.trips + '</td>' +
+        '<td class="pf-time-cell">' + fmtHms(r.minPlan) + '</td>' +
+        '<td class="pf-time-cell"><strong>' + fmtHms(r.modePlan) + '</strong></td>' +
+        '<td class="pf-time-cell">' + fmtHms(r.maxPlan) + '</td>' +
+        '<td class="pf-time-cell">' + fmtHms(r.avgPlan) + '</td>' +
+        '<td>' + (r.distinctPlans != null ? r.distinctPlans : '—') + '</td>' +
+        '</tr>';
+    }).join('');
+    if (count) count.textContent = list.length.toLocaleString() + ' routes';
   }
 
   function renderCharts(agg) {
@@ -568,7 +712,9 @@ const MttPlanFeasibility = (() => {
     const all = getAllRows();
     if (!all.length) {
       const body = document.getElementById('pfTableBody');
-      if (body) body.innerHTML = '<tr><td colspan="12">Upload a Mainline workbook first.</td></tr>';
+      if (body) body.innerHTML = '<tr><td colspan="13">Upload a Mainline workbook first.</td></tr>';
+      const body2 = document.getElementById('pfPlanTableBody');
+      if (body2) body2.innerHTML = '<tr><td colspan="11">Upload a Mainline workbook first.</td></tr>';
       return;
     }
     populatePeriodSelectors(all);
@@ -576,19 +722,24 @@ const MttPlanFeasibility = (() => {
     lastRows = base;
     let agg = aggregateByRoute(base);
     agg = sortRows(agg);
+    lastAgg = agg;
+    const planAgg = aggregatePlanByRoute(base);
+    lastPlanAgg = planAgg;
 
     const info = document.getElementById('pfInfo');
     if (info) {
       const periodLabel = periodMode === 'week'
         ? (selectedWeek || '—')
         : (periodMode === 'month' ? (selectedMonth || '—') : 'All dates');
-      info.innerHTML = `Scope <span class="badge">${scope}</span> · Period <span class="badge">${periodLabel}</span> · On-time <span class="badge">${onTimeFilter}</span>`;
+      const tt = tripTypeFilter === 'ALL' ? 'All types' : tripTypeLabel(tripTypeFilter);
+      info.innerHTML = `Scope <span class="badge">${scope}</span> · Period <span class="badge">${periodLabel}</span> · Trip type <span class="badge">${tt}</span> · On-time <span class="badge">${onTimeFilter}</span>`;
     }
 
     renderMetrics(agg, base);
     renderTopProblems(agg);
     renderInsight(agg);
     renderTable(agg);
+    renderPlanTable(planAgg);
     renderCharts(agg);
   }
 
@@ -677,6 +828,7 @@ const MttPlanFeasibility = (() => {
       clear.addEventListener('click', () => {
         searchRoute = '';
         onTimeFilter = 'ALL';
+        tripTypeFilter = 'ALL';
         scope = 'ALL';
         sortMode = 'overrun-desc';
         periodMode = 'all';
@@ -684,6 +836,8 @@ const MttPlanFeasibility = (() => {
         if (ot) ot.value = 'ALL';
         if (scopeSel) scopeSel.value = 'ALL';
         if (sortSel) sortSel.value = 'overrun-desc';
+        const ttSel = document.getElementById('pfTripType');
+        if (ttSel) ttSel.value = 'ALL';
         document.querySelectorAll('[data-pf-period]').forEach(x => {
           x.classList.toggle('active', x.getAttribute('data-pf-period') === 'all');
         });
@@ -693,7 +847,162 @@ const MttPlanFeasibility = (() => {
     }
 
 
+
+    const tripSel = document.getElementById('pfTripType');
+    if (tripSel) {
+      tripSel.addEventListener('change', () => {
+        tripTypeFilter = tripSel.value || 'ALL';
+        run();
+      });
+    }
+
+    const btnExpF = document.getElementById('btnPfExportFeas');
+    if (btnExpF) btnExpF.addEventListener('click', () => exportFeasibilityTable());
+    const btnExpP = document.getElementById('btnPfExportPlan');
+    if (btnExpP) btnExpP.addEventListener('click', () => exportPlanTable());
+
     syncPeriodUI();
+  }
+
+  async function ensureExcelJS() {
+    if (typeof ExcelJS !== 'undefined') return;
+    await new Promise(function (resolve, reject) {
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
+      s.onload = resolve;
+      s.onerror = reject;
+      document.head.appendChild(s);
+    });
+  }
+
+  function thinBorder() {
+    const b = { style: 'thin', color: { argb: 'FFBDBDBD' } };
+    return { top: b, left: b, bottom: b, right: b };
+  }
+
+  function styleHeaderRow(row) {
+    row.eachCell(function (cell) {
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFC00000' } };
+      cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
+      cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+      cell.border = thinBorder();
+    });
+    row.height = 22;
+  }
+
+  function styleDataRow(row, alt) {
+    row.eachCell(function (cell) {
+      cell.border = thinBorder();
+      cell.alignment = { vertical: 'middle', horizontal: 'center' };
+      if (alt) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF5F5F5' } };
+    });
+  }
+
+  async function downloadWorkbook(wb, filename) {
+    const buf = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    });
+    const a = document.createElement('a');
+    const url = URL.createObjectURL(blob);
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  async function exportFeasibilityTable() {
+    if (!lastAgg || !lastAgg.length) {
+      alert('No feasibility rows to export. Apply filters first.');
+      return;
+    }
+    try {
+      await ensureExcelJS();
+      const wb = new ExcelJS.Workbook();
+      wb.creator = 'Mainline Travel Time Analyzer';
+      const ws = wb.addWorksheet('Route Plan vs Actual', {
+        views: [{ state: 'frozen', ySplit: 2 }]
+      });
+      ws.mergeCells(1, 1, 1, 13);
+      const title = ws.getCell(1, 1);
+      title.value = 'Plan Feasibility · Route plan vs actual';
+      title.font = { bold: true, size: 13, color: { argb: 'FFFFFFFF' } };
+      title.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFC00000' } };
+      title.alignment = { horizontal: 'center', vertical: 'middle' };
+      ws.getRow(1).height = 24;
+
+      const headers = ['#', 'Route', 'Region', 'Trip type', 'Scope', 'Trips', 'On Time', 'Not On Time',
+        'Avg Plan TT', 'Avg Actual TT', 'Avg Diff (hrs)', 'Slower than plan', 'Status'];
+      const hr = ws.addRow(headers);
+      styleHeaderRow(hr);
+
+      lastAgg.forEach(function (r, i) {
+        const status = r.avgDiff > 15 || r.pctOver >= 0.4 ? 'Tight / over plan'
+          : (r.avgDiff > 5 || r.pctOver >= 0.25 ? 'Watch' : 'OK');
+        const row = ws.addRow([
+          i + 1, r.route, r.region, tripTypeLabel(r.tripType), r.type, r.trips, r.onTime, r.late,
+          r.avgPlan, r.avgActual, r.avgDiff,
+          r.pctOver, status
+        ]);
+        styleDataRow(row, i % 2 === 1);
+        row.getCell(9).numFmt = '0.00';
+        row.getCell(10).numFmt = '0.00';
+        row.getCell(11).numFmt = '0.00';
+        row.getCell(12).numFmt = '0.0%';
+      });
+      [6, 14, 12, 12, 10, 8, 10, 12, 12, 12, 12, 14, 14].forEach(function (w, i) {
+        ws.getColumn(i + 1).width = w;
+      });
+      await downloadWorkbook(wb, 'Plan_Feasibility_Route_vs_Actual.xlsx');
+    } catch (err) {
+      console.error(err);
+      alert('Export failed: ' + (err && err.message ? err.message : err));
+    }
+  }
+
+  async function exportPlanTable() {
+    if (!lastPlanAgg || !lastPlanAgg.length) {
+      alert('No plan TT rows to export. Apply filters first.');
+      return;
+    }
+    try {
+      await ensureExcelJS();
+      const wb = new ExcelJS.Workbook();
+      wb.creator = 'Mainline Travel Time Analyzer';
+      const ws = wb.addWorksheet('Plan TT by Route', {
+        views: [{ state: 'frozen', ySplit: 2 }]
+      });
+      ws.mergeCells(1, 1, 1, 11);
+      const title = ws.getCell(1, 1);
+      title.value = 'Plan Feasibility · Plan travel time by route';
+      title.font = { bold: true, size: 13, color: { argb: 'FFFFFFFF' } };
+      title.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFC00000' } };
+      title.alignment = { horizontal: 'center', vertical: 'middle' };
+      ws.getRow(1).height = 24;
+
+      const headers = ['#', 'Route', 'Region', 'Trip type', 'Scope', 'Trips',
+        'Min Plan TT', 'Mode Plan TT', 'Max Plan TT', 'Avg Plan TT', 'Distinct plans'];
+      const hr = ws.addRow(headers);
+      styleHeaderRow(hr);
+
+      lastPlanAgg.forEach(function (r, i) {
+        const row = ws.addRow([
+          i + 1, r.route, r.region, tripTypeLabel(r.tripType), r.type, r.trips,
+          r.minPlan, r.modePlan, r.maxPlan, r.avgPlan, r.distinctPlans
+        ]);
+        styleDataRow(row, i % 2 === 1);
+        [7, 8, 9, 10].forEach(function (c) { row.getCell(c).numFmt = '0.00'; });
+      });
+      [6, 14, 12, 12, 10, 8, 12, 12, 12, 12, 12].forEach(function (w, i) {
+        ws.getColumn(i + 1).width = w;
+      });
+      await downloadWorkbook(wb, 'Plan_Travel_Time_By_Route.xlsx');
+    } catch (err) {
+      console.error(err);
+      alert('Export failed: ' + (err && err.message ? err.message : err));
+    }
   }
 
   return { init, onDataReady, run };
