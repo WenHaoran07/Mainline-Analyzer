@@ -134,14 +134,17 @@ const MttDelayReason = (() => {
       if (h === 'DATE') idx.date = i;
       if (h === 'ROUTE GROUP') idx.routeGroup = i;
       if (h === 'TASK ID') idx.taskId = i;
-      if (h === 'PLATE NUMBER') idx.plate = i;
+      if (h === 'PLATE NUMBER' || h === 'PLATE' || h === 'NUMBER PLATE') idx.plate = i;
       if (h === 'TASK NAME') idx.taskName = i;
       if (h === 'ROUTE') idx.route = i;
       if (h === 'ACTUAL DEPARTURE') idx.dep = i;
       if (h === 'ACTUAL ARRIVAL') idx.arr = i;
       if (h === 'ACTUAL') idx.actual = i;
       if (h === 'PLANNED') idx.planned = i;
+      // Trucker: Delay Reason sheet "Trucker" column (prefer exact header)
       if (h === 'TRUCKER') idx.trucker = i;
+      else if (idx.trucker == null && (h === 'TRUCKER NAME' || h === 'TRUCKERS')) idx.trucker = i;
+      else if (idx.trucker == null && h.indexOf('TRUCKER') === 0) idx.trucker = i;
       if (h === 'LOCATION') idx.location = i;
       if (h === 'REGION' || h === 'REGION INTENDED') idx.region = i;
       if (h === 'CATEGORY') idx.category = i;
@@ -172,7 +175,7 @@ const MttDelayReason = (() => {
         actualArr: get(r, 'arr'),
         actual: parseFloat(get(r, 'actual')) || 0,
         planned: parseFloat(get(r, 'planned')) || 0,
-        trucker: String(get(r, 'trucker') || '').trim(),
+        trucker: String(get(r, 'trucker') || '').replace(/\s+/g, ' ').trim(),
         location: String(get(r, 'location') || '').trim(),
         region: String(get(r, 'region') || '').trim(),
         category: category === 'None' || category === 'null' ? '' : category,
@@ -645,22 +648,31 @@ const MttDelayReason = (() => {
         // Summary views (own hosts)
         const monthlyEl = document.getElementById('peMonthlyView');
         const weekSumEl = document.getElementById('peWeekSummaryView');
+        const rangeSumEl = document.getElementById('peRangeSummaryView');
         if (monthlyEl) monthlyEl.classList.toggle('hidden', view !== 'monthly');
         if (weekSumEl) weekSumEl.classList.toggle('hidden', view !== 'weekSummary');
+        if (rangeSumEl) rangeSumEl.classList.toggle('hidden', view !== 'rangeSummary');
 
         const dateWrap = document.getElementById('peDateFilterWrap');
         const weekWrap = document.getElementById('peWeekFilterWrap');
         const monthWrap = document.getElementById('peMonthFilterWrap');
         const weekSumWrap = document.getElementById('peWeekSummaryFilterWrap');
-        if (dateWrap) dateWrap.style.display = (view === 'weekly' || view === 'monthly' || view === 'weekSummary') ? 'none' : '';
+        const rangeFromWrap = document.getElementById('peRangeFilterWrap');
+        const rangeToWrap = document.getElementById('peRangeFilterWrapTo');
+        const isSummary = (view === 'weekly' || view === 'monthly' || view === 'weekSummary' || view === 'rangeSummary');
+        if (dateWrap) dateWrap.style.display = isSummary ? 'none' : '';
         if (weekWrap) weekWrap.style.display = (view === 'weekly') ? '' : 'none';
         if (monthWrap) monthWrap.style.display = (view === 'monthly') ? '' : 'none';
         if (weekSumWrap) weekSumWrap.style.display = (view === 'weekSummary') ? '' : 'none';
+        if (rangeFromWrap) rangeFromWrap.style.display = (view === 'rangeSummary') ? '' : 'none';
+        if (rangeToWrap) rangeToWrap.style.display = (view === 'rangeSummary') ? '' : 'none';
 
         if (view === 'monthly') {
           if (typeof MttDelayMonthlySummary !== 'undefined') MttDelayMonthlySummary.showView('monthly');
         } else if (view === 'weekSummary') {
           if (typeof MttDelayMonthlySummary !== 'undefined') MttDelayMonthlySummary.showView('weekSummary');
+        } else if (view === 'rangeSummary') {
+          if (typeof MttDelayMonthlySummary !== 'undefined') MttDelayMonthlySummary.showView('rangeSummary');
         } else {
           if (typeof MttDelayMonthlySummary !== 'undefined') MttDelayMonthlySummary.showView(null);
           render();
