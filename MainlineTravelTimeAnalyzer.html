@@ -58,6 +58,7 @@
         <button type="button" class="mtt-main-tab mtt-tab-pf" id="tabMttPlan">⏱️ Plan Feasibility</button>
         <button type="button" class="mtt-main-tab mtt-tab-pa" id="tabMttPlanAbn">📉 Plan TT Abnormalities</button>
         <button type="button" class="mtt-main-tab mtt-tab-tsd" id="tabMttTruckSize">🚛 Truck Size Dispatch</button>
+        <button type="button" class="mtt-main-tab mtt-tab-d490" id="tabMtt490">🚚 490 Departure</button>
         <button type="button" class="mtt-main-tab mtt-tab-rx" id="tabMttRouteEx">🔍 Explorer</button>
       </div>
 
@@ -75,11 +76,19 @@
               <option value="VISMIN">VisMin Route only</option>
             </select>
           </div>
+          <div>
+            <label>Truck owner</label>
+            <select id="selectOwner" title="Default SLU. Choose All or another owner to include non-SLU trips.">
+              <option value="SLU">SLU only (default)</option>
+              <option value="ALL">All owners</option>
+            </select>
+          </div>
           <button id="btnCompare">Compare</button>
         </div>
         <div class="date-info">
           Current day: <span class="badge" id="dateLatest"></span> · vs <span class="badge" id="datePrev"></span>
           · Filter: <span class="badge" id="filterBadge" style="background:#1565C0;">Overall</span>
+          · Owner: <span class="badge" id="ownerBadge" style="background:#6A1B9A;">SLU</span>
           <span class="target-badge" id="targetBadgeText">Target 96%</span>
         </div>
         <div class="metrics" id="metricsOverall"></div>
@@ -452,12 +461,21 @@
               <label class="pe-label">Report week</label>
               <select id="selectDelayWeekSummary"></select>
             </div>
+            <div id="peRangeFilterWrap" style="display:none;">
+              <label class="pe-label">From date</label>
+              <select id="selectDelayRangeFrom"></select>
+            </div>
+            <div id="peRangeFilterWrapTo" style="display:none;">
+              <label class="pe-label">To date</label>
+              <select id="selectDelayRangeTo"></select>
+            </div>
             <div class="pe-subtabs">
               <button type="button" class="pe-subtab active" data-pe-view="daily">Daily Problem Encountered</button>
               <button type="button" class="pe-subtab" data-pe-view="weekly">Weekly Problem Encountered</button>
               <button type="button" class="pe-subtab" data-pe-view="table">Delay Reason Table</button>
               <button type="button" class="pe-subtab" data-pe-view="monthly">Overall Monthly Summary</button>
               <button type="button" class="pe-subtab" data-pe-view="weekSummary">Overall Weekly Summary</button>
+              <button type="button" class="pe-subtab" data-pe-view="rangeSummary">Date Range Summary</button>
             </div>
             <div class="pe-proof-wrap">
               <a id="btnPhotoProof" class="pe-proof-btn" href="https://jtexpress.feishu.cn/wiki/FK7mwi0qSiBT0Ykh50Ycq68Ine3?from=from_copylink" target="_blank" rel="noopener noreferrer">Photo Proof (Feishu)</a>
@@ -469,6 +487,7 @@
             <div id="peTableView" class="hidden"></div>
             <div id="peMonthlyView" class="hidden"></div>
             <div id="peWeekSummaryView" class="hidden"></div>
+            <div id="peRangeSummaryView" class="hidden"></div>
           </div>
         </div>
 
@@ -660,7 +679,6 @@
               <select id="supPeriodMonth" class="sup-period-select"></select>
             </label>
             <span class="sup-period-badge" id="supPeriodBadge">All dates</span>
-            <button type="button" class="wm-export-btn" id="mttSupExport">Export Excel</button>
           </div>
           <div class="mtt-sup-subtabs">
             <button type="button" class="mtt-sup-subtab active" data-sup-sheet="overview">Overview</button>
@@ -713,6 +731,15 @@
               </select>
             </div>
             <div>
+              <label class="pe-label">Trip type</label>
+              <select id="pfTripType">
+                <option value="ALL">All types</option>
+                <option value="DIRECT">Direct (2-leg)</option>
+                <option value="MULTI">Two drops / 3+ leg</option>
+                <option value="BACKLOAD">Backload</option>
+              </select>
+            </div>
+            <div>
               <label class="pe-label">Search route / region</label>
               <input type="search" id="pfSearchRoute" class="pf-search" placeholder="e.g. 490-540" autocomplete="off">
             </div>
@@ -746,8 +773,12 @@
           <div class="pf-table-head">
             <div>
               <h2 style="margin:0;"><span class="icon">📋</span> Route plan vs actual</h2>
+              <p class="section-note" style="margin:4px 0 0;">Feasibility · avg plan vs actual by route</p>
             </div>
-            <span id="pfTableCount" class="pf-count-pill">0 routes</span>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <span id="pfTableCount" class="pf-count-pill">0 routes</span>
+              <button type="button" class="wm-mini-btn" id="btnPfExportFeas">⬇ Export</button>
+            </div>
           </div>
           <div class="table-scroll pf-table-scroll">
             <table class="pf-table">
@@ -756,7 +787,8 @@
                   <th>#</th>
                   <th>Route</th>
                   <th>Region</th>
-                  <th>Type</th>
+                  <th>Trip type</th>
+                  <th>Scope</th>
                   <th>Trips</th>
                   <th>On Time</th>
                   <th>Not On Time</th>
@@ -768,6 +800,39 @@
                 </tr>
               </thead>
               <tbody id="pfTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="pf-table-head">
+            <div>
+              <h2 style="margin:0;"><span class="icon">🗺️</span> Plan travel time by route</h2>
+              <p class="section-note" style="margin:4px 0 0;">Typical planned TT per route (min / mode / max / avg)</p>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <span id="pfPlanTableCount" class="pf-count-pill">0 routes</span>
+              <button type="button" class="wm-mini-btn" id="btnPfExportPlan">⬇ Export</button>
+            </div>
+          </div>
+          <div class="table-scroll pf-table-scroll">
+            <table class="pf-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Route</th>
+                  <th>Region</th>
+                  <th>Trip type</th>
+                  <th>Scope</th>
+                  <th>Trips</th>
+                  <th>Min Plan TT</th>
+                  <th>Mode Plan TT</th>
+                  <th>Max Plan TT</th>
+                  <th>Avg Plan TT</th>
+                  <th>Distinct plans</th>
+                </tr>
+              </thead>
+              <tbody id="pfPlanTableBody"></tbody>
             </table>
           </div>
         </div>
@@ -891,6 +956,7 @@
           <div class="tsd-top">
             <div>
               <h2><span class="icon">🚛</span> Truck Size Dispatch</h2>
+              <p class="section-note">How many trucks of each size were dispatched on each route per day. Set a date range, then click a cell for trip detail.</p>
             </div>
             <div class="tsd-top-actions">
               <button type="button" id="btnTsdExport" class="wm-export-btn">Export Excel</button>
@@ -950,6 +1016,7 @@
           <div class="tsd-table-head">
             <div>
               <h2 style="margin:0;"><span class="icon">📋</span> Route × Size matrix</h2>
+              <p class="section-note">Click a size cell or route row for trip detail · counts = dispatches in range</p>
             </div>
           </div>
           <div class="table-scroll tsd-matrix-scroll">
@@ -962,6 +1029,7 @@
 
         <div class="card">
           <h2 style="margin:0 0 8px;"><span class="icon">📆</span> Daily size counts</h2>
+          <p class="section-note">Click a day to filter the detail table</p>
           <div class="table-scroll tsd-daily-scroll">
             <table class="pf-table">
               <thead id="tsdDailyHead"></thead>
@@ -992,6 +1060,110 @@
           </div>
         </div>
       </div><!-- /#mttTruckSizePanel -->
+
+      <!-- ========== 490 DEPARTURE MONITOR ========== -->
+      <div id="mtt490Panel" class="hidden">
+        <div class="card d490-hero-card">
+          <div class="d490-hero-top">
+            <div>
+              <h2><span class="icon">🚚</span> 490 Departure Monitor
+                <span class="tag" style="background:#E3F2FD;color:#1565C0;">Laguna DC1 · Origin 490</span>
+              </h2>
+              <p class="section-note" id="d490WindowNote">Ops window = 3:00 PM selected day → 3:00 PM next day. Basis: Actual Departure (CHECK OUT).</p>
+            </div>
+            <div class="d490-hero-stat">
+              <div class="d490-hero-stat-label">Ops-day departures</div>
+              <div class="d490-hero-stat-value" id="d490HeroCount">—</div>
+            </div>
+          </div>
+
+          <div class="pe-toolbar d490-toolbar">
+            <div>
+              <label class="pe-label">Ops day (main result)</label>
+              <select id="d490OpsDay"></select>
+            </div>
+            <div>
+              <label class="pe-label">Trend from</label>
+              <select id="d490DateFrom"></select>
+            </div>
+            <div>
+              <label class="pe-label">Trend to</label>
+              <select id="d490DateTo"></select>
+            </div>
+            <div>
+              <label class="pe-label">Route scope</label>
+              <select id="d490Scope">
+                <option value="ALL">Overall</option>
+                <option value="LUZON">Luzon Route</option>
+                <option value="VISMIN">VisMin Route</option>
+              </select>
+            </div>
+            <div>
+              <label class="pe-label">Trip type</label>
+              <select id="d490TripType">
+                <option value="ALL">All types</option>
+                <option value="DIRECT">Direct (2-leg)</option>
+                <option value="MULTI">Two drops / 3+ leg</option>
+                <option value="BACKLOAD">Backload</option>
+              </select>
+            </div>
+            <div>
+              <label class="pe-label">Region</label>
+              <select id="d490Region"></select>
+            </div>
+            <div>
+              <label class="pe-label">Trucker</label>
+              <select id="d490Trucker"></select>
+            </div>
+            <div>
+              <label class="pe-label">Truck size</label>
+              <select id="d490Size"></select>
+            </div>
+            <div>
+              <label class="pe-label">On time</label>
+              <select id="d490OnTime">
+                <option value="ALL">All</option>
+                <option value="YES">YES only</option>
+                <option value="NO">NO only</option>
+              </select>
+            </div>
+            <div style="align-self:flex-end;">
+              <button type="button" class="wm-mini-btn" id="d490Refresh">Refresh</button>
+            </div>
+          </div>
+          <div id="d490FilterSummary" class="d490-filter-summary"></div>
+          <div class="metrics" id="d490Metrics"></div>
+        </div>
+
+        <div class="split-row">
+          <div class="card" style="flex:1.2;">
+            <h2><span class="icon">📈</span> Hourly departures <span class="tag tag-luzon">Ops day</span></h2>
+            <div class="chart-wrap" style="height:280px;"><canvas id="d490ChartHourly"></canvas></div>
+          </div>
+          <div class="card" style="flex:1;">
+            <h2><span class="icon">📉</span> Ops-day trend <span class="tag">From–To range</span></h2>
+            <div class="chart-wrap" style="height:280px;"><canvas id="d490ChartTrend"></canvas></div>
+          </div>
+        </div>
+
+        <div class="split-row">
+          <div class="card" style="flex:1;">
+            <div class="chart-wrap" style="height:260px;"><canvas id="d490PieRoute"></canvas></div>
+          </div>
+          <div class="card" style="flex:1;">
+            <div class="chart-wrap" style="height:260px;"><canvas id="d490PieSize"></canvas></div>
+          </div>
+          <div class="card" style="flex:1;">
+            <div class="chart-wrap" style="height:260px;"><canvas id="d490PieRegion"></canvas></div>
+          </div>
+        </div>
+
+        <div class="card d490-detail-card">
+          <h2><span class="icon">📋</span> Departure detail <span class="tag tag-luzon">Ops day · highlighted</span></h2>
+          <div id="d490Table"></div>
+        </div>
+      </div><!-- /#mtt490Panel -->
+
 
 
       <div id="mttRouteExPanel" class="hidden">
@@ -1061,9 +1233,17 @@
             <div>
               <label class="pe-label">Date mode</label>
               <select id="rxDateMode">
-                <option value="compare">Compare </option>
-                <option value="range">Range </option>
+                <option value="compare">Compare</option>
+                <option value="range">Range</option>
                 <option value="single">Single period</option>
+              </select>
+            </div>
+            <div>
+              <label class="pe-label">Chart type</label>
+              <select id="rxChartType">
+                <option value="pie">Pie (counts)</option>
+                <option value="bar">Bar (counts)</option>
+                <option value="line">Line (rate %)</option>
               </select>
             </div>
 
@@ -1293,6 +1473,62 @@
               <div id="rxLateReasonBody"></div>
             </div>
           </div>
+
+          <!-- Delay Reason summary (Explorer) -->
+  <!--       <div class="card rx-delay-card" id="rxDelayCard">
+            <div class="rx-delay-head">
+              <div>
+                <h2 style="margin:0;"><span class="icon">📝</span> Delay Reason</h2>
+                <p class="section-note" id="rxDelayNote">Luzon / VisMin · by problem &amp; category for the current period window</p>
+              </div>
+              <div class="pe-subtabs" id="rxDelaySideTabs">
+                <button type="button" class="pe-subtab active" data-rx-delay-side="ALL">Overall</button>
+                <button type="button" class="pe-subtab" data-rx-delay-side="LUZON">Luzon</button>
+                <button type="button" class="pe-subtab" data-rx-delay-side="VISMIN">VisMin</button>
+              </div>
+            </div>--> 
+       <!--    <div class="rx-metric-grid" id="rxDelayMetrics"></div>
+            <div class="rx-delay-grid">
+              <div class="rx-delay-col">
+                <h3 class="rx-delay-col-title">By Problem Encountered</h3>
+                <div class="table-scroll pf-table-scroll rx-delay-scroll">
+                  <table class="pf-table">
+                    <thead><tr><th>#</th><th>Problem</th><th>Category</th><th>Count</th><th>Side</th></tr></thead>
+                    <tbody id="rxDelayProblemBody"></tbody>
+                  </table>
+                </div>
+              </div>
+              <div class="rx-delay-col">
+                <h3 class="rx-delay-col-title">By Category</h3>
+                <div class="table-scroll pf-table-scroll rx-delay-scroll">
+                  <table class="pf-table">
+                    <thead><tr><th>#</th><th>Category</th><th>Count</th><th>Share</th></tr></thead>
+                    <tbody id="rxDelayCategoryBody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+            <div class="rx-delay-grid" style="margin-top:12px;">
+              <div class="rx-delay-col">
+                <h3 class="rx-delay-col-title">By Region</h3>
+                <div class="table-scroll pf-table-scroll rx-delay-scroll">
+                  <table class="pf-table">
+                    <thead><tr><th>Region</th><th>Side</th><th>Count</th></tr></thead>
+                    <tbody id="rxDelayRegionBody"></tbody>
+                  </table>
+                </div>
+              </div> 
+              <div class="rx-delay-col">
+                <h3 class="rx-delay-col-title">Detail (click problem to filter)</h3>
+                <div class="table-scroll pf-table-scroll rx-delay-scroll">
+                  <table class="pf-table">
+                    <thead><tr><th>Date</th><th>Task</th><th>Plate</th><th>Region</th><th>Problem</th><th>Category</th></tr></thead>
+                    <tbody id="rxDelayDetailBody"></tbody>
+                  </table>-->
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div><!-- /#mttRouteExPanel -->
 
@@ -1318,6 +1554,7 @@
   <script src="mttPlanFeasibility.js"></script>
   <script src="mttPlanAbnormality.js"></script>
   <script src="mttTruckSizeDispatch.js"></script>
+  <script src="mtt490Departure.js"></script>
   <script src="mttRouteExplorer.js"></script>
   <script src="mttAllData.js"></script>
   <script src="mttSupervisor.js"></script>
