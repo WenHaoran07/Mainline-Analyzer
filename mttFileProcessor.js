@@ -2,13 +2,94 @@
    MODULE: MTT FILE PROCESSOR (Excel upload & normalization)
    ========================================================================== */
 const MttFileProcessor = (() => {
-  let storedRows = null;
+  let allRows = null;          // all owners (status-filtered)
+  let storedRows = null;       // view filtered by ownerFilter (default SLU)
   let storedDates = [];
   let supervisorPack = null;
   let onReadyCallback = null;
+  let ownerFilter = 'SLU';     // 'SLU' | 'ALL' | specific owner name
+
+  function normalizeOwner(v) {
+    const s = String(v == null ? '' : v).trim();
+    return s || '(blank)';
+  }
+
+  function applyOwnerFilter(rows, filter) {
+    if (!rows || !rows.length) return [];
+    const f = filter == null ? ownerFilter : filter;
+    if (!f || f === 'ALL') return rows.slice();
+    const fu = String(f).toUpperCase();
+    return rows.filter(r => normalizeOwner(r.owner).toUpperCase() === fu);
+  }
+
+  function rebuildView() {
+    storedRows = applyOwnerFilter(allRows, ownerFilter);
+    storedDates = [...new Set((storedRows || []).map(r => r.dateKey))].filter(Boolean).sort();
+    return { storedRows, storedDates };
+  }
+
+  function listOwners() {
+    if (!allRows || !allRows.length) return [];
+    const set = new Set();
+    allRows.forEach(r => set.add(normalizeOwner(r.owner)));
+    return [...set].sort((a, b) => {
+      if (a.toUpperCase() === 'SLU') return -1;
+      if (b.toUpperCase() === 'SLU') return 1;
+      return a.localeCompare(b);
+    });
+  }
+
+  function getOwnerFilter() { return ownerFilter; }
+
+  function setOwnerFilter(next) {
+    ownerFilter = next == null || next === '' ? 'SLU' : String(next);
+    rebuildView();
+    syncDateSelects();
+    return getState();
+  }
+
+  function syncDateSelects() {
+    const dates = storedDates || [];
+    const selPrev = document.getElementById('selectPrev');
+    const selLatest = document.getElementById('selectLatest');
+    if (!dates.length) return;
+    const prevVal = selPrev ? selPrev.value : null;
+    const latVal = selLatest ? selLatest.value : null;
+    const opts = dates.map(d => '<option value="'+d+'">'+d+'</option>').join('');
+    if (selPrev) selPrev.innerHTML = opts;
+    if (selLatest) selLatest.innerHTML = opts;
+    const latest = dates[dates.length - 1];
+    const prev = dates.length >= 2 ? dates[dates.length - 2] : dates[0];
+    if (selPrev) selPrev.value = dates.includes(prevVal) ? prevVal : prev;
+    if (selLatest) selLatest.value = dates.includes(latVal) ? latVal : latest;
+  }
+
+  function populateOwnerSelect() {
+    const sel = document.getElementById('selectOwner');
+    if (!sel) return;
+    const owners = listOwners();
+    let html = '<option value="SLU">SLU only (default)</option>';
+    html += '<option value="ALL">All owners</option>';
+    owners.forEach(o => {
+      if (String(o).toUpperCase() === 'SLU') return;
+      html += '<option value="'+o.replace(/"/g, '&quot;')+'">'+o+'</option>';
+    });
+    sel.innerHTML = html;
+    // keep current if still valid
+    const cur = ownerFilter || 'SLU';
+    const has = [...sel.options].some(o => o.value === cur);
+    sel.value = has ? cur : 'SLU';
+    ownerFilter = sel.value;
+  }
 
   function getState() {
-    return { storedRows, storedDates, supervisorPack };
+    return {
+      storedRows: storedRows || [],
+      storedDates: storedDates || [],
+      supervisorPack,
+      allRows: allRows || [],
+      ownerFilter
+    };
   }
 
   function processDelaySheet(workbook) {
@@ -196,6 +277,25 @@ const MttFileProcessor = (() => {
         region: String(get(colMap.checkerRegion) || get(colMap.region) || '').trim() || '(blank)',
         owner, status,
         actualDeparture: formatDateTimeCell(get(colMap.departure)),
+        departureMs: (function () {
+          const val = get(colMap.departure);
+          if (val == null || val === '') return null;
+          if (val instanceof Date && !isNaN(val.getTime())) return val.getTime();
+          if (typeof val === 'number' && isFinite(val)) {
+            // Excel serial
+            return Math.round((val - 25569) * 86400 * 1000);
+          }
+          const s = String(val).trim();
+          const m = s.match(/(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+          if (m) {
+            return Date.UTC(+m[1], +m[2]-1, +m[3], +(m[4]||0), +(m[5]||0), +(m[6]||0));
+          }
+          const m2 = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+          if (m2) {
+            return Date.UTC(+m2[3], +m2[1]-1, +m2[2], +(m2[4]||0), +(m2[5]||0), +(m2[6]||0));
+          }
+          return null;
+        })(),
         actualArrival: formatDateTimeCell(
           colMap.arrival != null ? get(colMap.arrival) : arrivalVal
         ),
@@ -211,29 +311,42 @@ const MttFileProcessor = (() => {
       };
     }).filter(r => r.dateKey);
 
-    const slu = normalized.filter(r => {
-      if (r.owner !== 'SLU') return false;
+    // Keep all owners; status filter only. Default view = SLU via ownerFilter.
+    const statusOk = normalized.filter(r => {
       if (!r.status) return true;
       const s = r.status.toLowerCase();
       return s.includes('completed') || s.includes('on the way');
     });
 
-    const dates = [...new Set(slu.map(r => r.dateKey))].filter(Boolean).sort();
-    if (!dates.length) {
-      alert('No SLU (Truck Owner) trips with valid arrival dates found.');
+    if (!statusOk.length) {
+      alert('No trips with valid arrival dates found.');
       if (loading) loading.classList.add('hidden');
       return;
     }
 
-    storedRows = slu;
-    storedDates = dates;
+    allRows = statusOk;
+    ownerFilter = 'SLU';
+    rebuildView();
+    populateOwnerSelect();
+    syncDateSelects();
 
+    const dates = storedDates || [];
+    if (!dates.length) {
+      // Fall back to ALL owners if SLU has no rows in this file
+      ownerFilter = 'ALL';
+      rebuildView();
+      populateOwnerSelect();
+      syncDateSelects();
+    }
+    if (!(storedDates || []).length) {
+      alert('No trips with valid arrival dates found.');
+      if (loading) loading.classList.add('hidden');
+      return;
+    }
+    const latest = storedDates[storedDates.length - 1];
+    const prev = storedDates.length >= 2 ? storedDates[storedDates.length - 2] : storedDates[0];
     const selPrev = document.getElementById('selectPrev');
     const selLatest = document.getElementById('selectLatest');
-    if (selPrev) selPrev.innerHTML = dates.map(d => '<option value="'+d+'">'+d+'</option>').join('');
-    if (selLatest) selLatest.innerHTML = dates.map(d => '<option value="'+d+'">'+d+'</option>').join('');
-    const latest = dates[dates.length - 1];
-    const prev = dates.length >= 2 ? dates[dates.length - 2] : dates[0];
     if (selPrev) selPrev.value = prev;
     if (selLatest) selLatest.value = latest;
 
@@ -269,5 +382,8 @@ const MttFileProcessor = (() => {
     });
   }
 
-  return { init, getState, handleFile };
+  return {
+    init, getState, handleFile,
+    setOwnerFilter, getOwnerFilter, listOwners, applyOwnerFilter
+  };
 })();
