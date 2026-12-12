@@ -58,7 +58,6 @@
         <button type="button" class="mtt-main-tab mtt-tab-pf" id="tabMttPlan">⏱️ Plan Feasibility</button>
         <button type="button" class="mtt-main-tab mtt-tab-pa" id="tabMttPlanAbn">📉 Plan TT Abnormalities</button>
         <button type="button" class="mtt-main-tab mtt-tab-tsd" id="tabMttTruckSize">🚛 Truck Size Dispatch</button>
-        <button type="button" class="mtt-main-tab mtt-tab-d490" id="tabMtt490">🚚 490 Departure</button>
         <button type="button" class="mtt-main-tab mtt-tab-rx" id="tabMttRouteEx">🔍 Explorer</button>
       </div>
 
@@ -1061,111 +1060,6 @@
         </div>
       </div><!-- /#mttTruckSizePanel -->
 
-      <!-- ========== 490 DEPARTURE MONITOR ========== -->
-      <div id="mtt490Panel" class="hidden">
-        <div class="card d490-hero-card">
-          <div class="d490-hero-top">
-            <div>
-              <h2><span class="icon">🚚</span> 490 Departure Monitor
-                <span class="tag" style="background:#E3F2FD;color:#1565C0;">Laguna DC1 · Origin 490</span>
-              </h2>
-              <p class="section-note" id="d490WindowNote">Ops window = 3:00 PM selected day → 3:00 PM next day. Basis: Actual Departure (CHECK OUT).</p>
-            </div>
-            <div class="d490-hero-stat">
-              <div class="d490-hero-stat-label">Ops-day departures</div>
-              <div class="d490-hero-stat-value" id="d490HeroCount">—</div>
-            </div>
-          </div>
-
-          <div class="pe-toolbar d490-toolbar">
-            <div>
-              <label class="pe-label">Ops day (main result)</label>
-              <select id="d490OpsDay"></select>
-            </div>
-            <div>
-              <label class="pe-label">Trend from</label>
-              <select id="d490DateFrom"></select>
-            </div>
-            <div>
-              <label class="pe-label">Trend to</label>
-              <select id="d490DateTo"></select>
-            </div>
-            <div>
-              <label class="pe-label">Route scope</label>
-              <select id="d490Scope">
-                <option value="ALL">Overall</option>
-                <option value="LUZON">Luzon Route</option>
-                <option value="VISMIN">VisMin Route</option>
-              </select>
-            </div>
-            <div>
-              <label class="pe-label">Trip type</label>
-              <select id="d490TripType">
-                <option value="ALL">All types</option>
-                <option value="DIRECT">Direct (2-leg)</option>
-                <option value="MULTI">Two drops / 3+ leg</option>
-                <option value="BACKLOAD">Backload</option>
-              </select>
-            </div>
-            <div>
-              <label class="pe-label">Region</label>
-              <select id="d490Region"></select>
-            </div>
-            <div>
-              <label class="pe-label">Trucker</label>
-              <select id="d490Trucker"></select>
-            </div>
-            <div>
-              <label class="pe-label">Truck size</label>
-              <select id="d490Size"></select>
-            </div>
-            <div>
-              <label class="pe-label">On time</label>
-              <select id="d490OnTime">
-                <option value="ALL">All</option>
-                <option value="YES">YES only</option>
-                <option value="NO">NO only</option>
-              </select>
-            </div>
-            <div style="align-self:flex-end;">
-              <button type="button" class="wm-mini-btn" id="d490Refresh">Refresh</button>
-            </div>
-          </div>
-          <div id="d490FilterSummary" class="d490-filter-summary"></div>
-          <div class="metrics" id="d490Metrics"></div>
-        </div>
-
-        <div class="split-row">
-          <div class="card" style="flex:1.2;">
-            <h2><span class="icon">📈</span> Hourly departures <span class="tag tag-luzon">Ops day</span></h2>
-            <div class="chart-wrap" style="height:280px;"><canvas id="d490ChartHourly"></canvas></div>
-          </div>
-          <div class="card" style="flex:1;">
-            <h2><span class="icon">📉</span> Ops-day trend <span class="tag">From–To range</span></h2>
-            <div class="chart-wrap" style="height:280px;"><canvas id="d490ChartTrend"></canvas></div>
-          </div>
-        </div>
-
-        <div class="split-row">
-          <div class="card" style="flex:1;">
-            <div class="chart-wrap" style="height:260px;"><canvas id="d490PieRoute"></canvas></div>
-          </div>
-          <div class="card" style="flex:1;">
-            <div class="chart-wrap" style="height:260px;"><canvas id="d490PieSize"></canvas></div>
-          </div>
-          <div class="card" style="flex:1;">
-            <div class="chart-wrap" style="height:260px;"><canvas id="d490PieRegion"></canvas></div>
-          </div>
-        </div>
-
-        <div class="card d490-detail-card">
-          <h2><span class="icon">📋</span> Departure detail <span class="tag tag-luzon">Ops day · highlighted</span></h2>
-          <div id="d490Table"></div>
-        </div>
-      </div><!-- /#mtt490Panel -->
-
-
-
       <div id="mttRouteExPanel" class="hidden">
         <div class="card rx-hero-card">
           <div class="rx-top">
@@ -1554,7 +1448,6 @@
   <script src="mttPlanFeasibility.js"></script>
   <script src="mttPlanAbnormality.js"></script>
   <script src="mttTruckSizeDispatch.js"></script>
-  <script src="mtt490Departure.js"></script>
   <script src="mttRouteExplorer.js"></script>
   <script src="mttAllData.js"></script>
   <script src="mttSupervisor.js"></script>
