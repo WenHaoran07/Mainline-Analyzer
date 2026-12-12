@@ -280,19 +280,37 @@ const MttFileProcessor = (() => {
         departureMs: (function () {
           const val = get(colMap.departure);
           if (val == null || val === '') return null;
-          if (val instanceof Date && !isNaN(val.getTime())) return val.getTime();
+          if (val instanceof Date && !isNaN(val.getTime())) {
+            // Use wall-clock components (avoid pure UTC shift for ops 3PM cut)
+            return new Date(
+              val.getFullYear(), val.getMonth(), val.getDate(),
+              val.getHours(), val.getMinutes(), val.getSeconds()
+            ).getTime();
+          }
           if (typeof val === 'number' && isFinite(val)) {
-            // Excel serial
-            return Math.round((val - 25569) * 86400 * 1000);
+            // Excel serial = calendar datetime; interpret as local wall clock
+            const whole = Math.floor(val);
+            const frac = val - whole;
+            const totalSec = Math.round(frac * 86400);
+            const h = Math.floor(totalSec / 3600);
+            const mi = Math.floor((totalSec % 3600) / 60);
+            const sec = totalSec % 60;
+            // Excel epoch 1899-12-30
+            const base = new Date(Date.UTC(1899, 11, 30));
+            base.setUTCDate(base.getUTCDate() + whole);
+            return new Date(
+              base.getUTCFullYear(), base.getUTCMonth(), base.getUTCDate(),
+              h, mi, sec
+            ).getTime();
           }
           const s = String(val).trim();
           const m = s.match(/(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
           if (m) {
-            return Date.UTC(+m[1], +m[2]-1, +m[3], +(m[4]||0), +(m[5]||0), +(m[6]||0));
+            return new Date(+m[1], +m[2]-1, +m[3], +(m[4]||0), +(m[5]||0), +(m[6]||0)).getTime();
           }
           const m2 = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
           if (m2) {
-            return Date.UTC(+m2[3], +m2[1]-1, +m2[2], +(m2[4]||0), +(m2[5]||0), +(m2[6]||0));
+            return new Date(+m2[3], +m2[1]-1, +m2[2], +(m2[4]||0), +(m2[5]||0), +(m2[6]||0)).getTime();
           }
           return null;
         })(),
