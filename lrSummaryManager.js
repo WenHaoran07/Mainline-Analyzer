@@ -800,7 +800,7 @@ const LrSummaryManager = (() => {
 
   /* ---- Expand + sleigh path animation (like Mainline Travel Time) ---- */
   const SM_THRESH = {
-    avg: 10000,      // avg loading qty
+    avg: 10500,      // avg loading qty
     qty: 1000000,    // total loading qty
     trips: 100       // trips
   };
