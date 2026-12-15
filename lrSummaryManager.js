@@ -3,7 +3,7 @@
    Day / Week / Month range · target 10,800 · top drag · charts
    ========================================================================== */
 const LrSummaryManager = (() => {
-  const TARGET_AVG = 10800;
+  const TARGET_AVG = 10500;
 
   let periodMode = 'day'; // day | week | month
   let routeType = 'ALL';  // ALL | LUZON | VISMIN
