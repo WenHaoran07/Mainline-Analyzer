@@ -5,6 +5,7 @@
    Total pool label: Yunyi 3PL including CJ Smart (= Yunyi + CJ)
    Filters: daily · weekly · monthly · range · specific · 3-month compare
    Charts: pie (mix) + bar (by period)
+   Date basis: Actual Departure (CHECK OUT) — dispatch day
    ========================================================================== */
 const MttYunyiCj = (() => {
   let mode = 'threeMonths'; // daily|weekly|monthly|range|specific|threeMonths
@@ -24,7 +25,7 @@ const MttYunyiCj = (() => {
     en: {
       title: 'Yunyi & CJ Dispatches',
       tag: 'Dispatches · Share',
-      subtitle: 'Number of dispatches by Yunyi and CJ Smart · filter by day / month / range',
+      subtitle: 'Dispatches by Yunyi & CJ Smart · counted on Actual Departure (CHECK OUT) day',
       mode3m: '3 months',
       modeMonthly: 'Monthly',
       modeWeekly: 'Weekly',
@@ -57,13 +58,13 @@ const MttYunyiCj = (() => {
       metricGrand: 'All dispatches',
       noPeriod: 'No periods available. Upload data or adjust the filter.',
       needUpload: 'Upload a Mainline workbook first (uses all owners, not SLU-only).',
-      info: 'Mode {mode} · {n} period(s) · Merged share (Luzon+Others) = company total ÷ Grand Total · Total share = company ÷ 3PL (incl. Yunyi)',
+      info: 'Mode {mode} · {n} period(s) · Date basis = Actual Departure (CHECK OUT) · Merged share = company ÷ Grand Total · Total share = company ÷ 3PL',
       nothingExport: 'Nothing to export.'
     },
     zh: {
       title: 'Yunyi & CJ 发车数',
       tag: '发车数 · 占比',
-      subtitle: 'Yunyi 与 CJ Smart 发车数 · 可按日/月/区间筛选',
+      subtitle: 'Yunyi 与 CJ Smart 发车数 · 按实际发车日 (CHECK OUT) 统计',
       mode3m: '近3个月',
       modeMonthly: '月度',
       modeWeekly: '周度',
@@ -96,7 +97,7 @@ const MttYunyiCj = (() => {
       metricGrand: '全部发车',
       noPeriod: '没有可用周期。请上传数据或调整筛选。',
       needUpload: '请先上传 Mainline 工作簿（使用全部车队，不仅 SLU）。',
-      info: '模式 {mode} · {n} 个周期 · Luzon+Others 合并占比 = 公司合计 ÷ 总计 · Total占比 = 公司 ÷（含yunyi）3PL',
+      info: '模式 {mode} · {n} 个周期 · 日期依据 = 实际发车 (CHECK OUT) · 合并占比 = 公司 ÷ 总计 · Total占比 = 公司 ÷ 3PL',
       nothingExport: '没有可导出的数据。'
     }
   };
@@ -143,6 +144,31 @@ const MttYunyiCj = (() => {
     // Prefer full owner set — Yunyi/CJ are 3PL, not SLU-only
     const all = st.allRows && st.allRows.length ? st.allRows : (st.storedRows || []);
     return all.slice();
+  }
+
+
+  /** Dispatch date = Actual Departure (CHECK OUT) calendar day — not arrival */
+  function dispatchDateKey(r) {
+    if (!r) return null;
+    if (r.departureMs != null && !isNaN(r.departureMs)) {
+      const d = new Date(r.departureMs);
+      if (!isNaN(d.getTime())) {
+        return d.getFullYear() + '-' +
+          String(d.getMonth() + 1).padStart(2, '0') + '-' +
+          String(d.getDate()).padStart(2, '0');
+      }
+    }
+    const s = String(r.actualDeparture || '').trim();
+    if (s) {
+      const m = s.match(/(\d{4})-(\d{2})-(\d{2})/);
+      if (m) return m[1] + '-' + m[2] + '-' + m[3];
+      const m2 = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+      if (m2) {
+        return m2[3] + '-' + String(m2[1]).padStart(2, '0') + '-' + String(m2[2]).padStart(2, '0');
+      }
+    }
+    // last resort only if no departure at all
+    return r.dateKey || null;
   }
 
   function weekKey(dk) {
@@ -249,24 +275,27 @@ const MttYunyiCj = (() => {
   }
 
   function listDays(rows) {
-    return [...new Set(rows.map(r => r.dateKey).filter(Boolean))].sort();
+    return [...new Set(rows.map(r => dispatchDateKey(r)).filter(Boolean))].sort();
   }
   function listWeeks(rows) {
-    return [...new Set(rows.map(r => weekKey(r.dateKey)).filter(Boolean))].sort();
+    return [...new Set(rows.map(r => weekKey(dispatchDateKey(r))).filter(Boolean))].sort();
   }
   function listMonths(rows) {
-    return [...new Set(rows.map(r => monthKey(r.dateKey)).filter(Boolean))].sort();
+    return [...new Set(rows.map(r => monthKey(dispatchDateKey(r))).filter(Boolean))].sort();
   }
 
   function rowsForPeriod(all, period) {
     if (!period) return [];
-    if (period.kind === 'day') return all.filter(r => r.dateKey === period.key);
-    if (period.kind === 'week') return all.filter(r => weekKey(r.dateKey) === period.key);
-    if (period.kind === 'month') return all.filter(r => monthKey(r.dateKey) === period.key);
+    if (period.kind === 'day') return all.filter(r => dispatchDateKey(r) === period.key);
+    if (period.kind === 'week') return all.filter(r => weekKey(dispatchDateKey(r)) === period.key);
+    if (period.kind === 'month') return all.filter(r => monthKey(dispatchDateKey(r)) === period.key);
     if (period.kind === 'range') {
       const a = period.from <= period.to ? period.from : period.to;
       const b = period.from <= period.to ? period.to : period.from;
-      return all.filter(r => r.dateKey && r.dateKey >= a && r.dateKey <= b);
+      return all.filter(r => {
+        const dk = dispatchDateKey(r);
+        return dk && dk >= a && dk <= b;
+      });
     }
     return [];
   }
