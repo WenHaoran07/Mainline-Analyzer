@@ -4797,3 +4797,84 @@ tr.tsd-total-row td {
   font-weight: 800;
 }
 
+/* ---- Yunyi & CJ share tab ---- */
+.mtt-tab-yc {
+  border-color: #EF9A9A;
+  color: #B71C1C;
+}
+.mtt-tab-yc:hover { background: #FFEBEE; border-color: #E53935; }
+.mtt-tab-yc.active {
+  background: #C62828;
+  color: #fff;
+  border-color: #C62828;
+}
+.yc-hero-card { border-top: 4px solid #C62828; }
+.yc-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.yc-table th, .yc-table td {
+  border: 1px solid #BDBDBD;
+  padding: 6px 10px;
+  text-align: center;
+  vertical-align: middle;
+}
+.yc-table thead th {
+  background: #E60012;
+  color: #fff;
+  font-weight: 700;
+}
+.yc-table .yc-co {
+  background: #FFF8E1;
+  font-weight: 700;
+  text-align: left;
+  min-width: 72px;
+}
+.yc-table .yc-type {
+  text-align: left;
+  min-width: 120px;
+  background: #FAFAFA;
+}
+.yc-table .yc-num { font-variant-numeric: tabular-nums; }
+.yc-table .yc-pct { color: #424242; }
+.yc-table .yc-total-row { background: #FFF3E0; }
+.yc-table .yc-footer {
+  background: #FFEBEE;
+  font-weight: 600;
+}
+.yc-table .yc-delta-cell {
+  background: #F5F5F5;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.yc-scroll { max-height: 70vh; overflow: auto; }
+
+.yc-lang-toggle {
+  display: inline-flex;
+  border: 1px solid #E0E0E0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #fff;
+}
+.yc-lang-btn {
+  border: none;
+  background: transparent;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  color: #616161;
+}
+.yc-lang-btn + .yc-lang-btn { border-left: 1px solid #E0E0E0; }
+.yc-lang-btn.active {
+  background: #C62828;
+  color: #fff;
+}
+.yc-lang-btn:hover:not(.active) { background: #FFEBEE; color: #C62828; }
+
+.yc-table .yc-share-merge {
+  background: #FFF8E1;
+  vertical-align: middle;
+  font-size: 13px;
+}
