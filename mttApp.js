@@ -47,7 +47,6 @@ const MttApp = (() => {
       if (typeof MttWeeklyMonthly !== 'undefined' && MttWeeklyMonthly.render) MttWeeklyMonthly.render();
       if (typeof MttRouteExplorer !== 'undefined' && MttRouteExplorer.run) MttRouteExplorer.run();
       if (typeof MttTruckSizeDispatch !== 'undefined' && MttTruckSizeDispatch.run) MttTruckSizeDispatch.run();
-      if (typeof Mtt490Departure !== 'undefined' && Mtt490Departure.run) Mtt490Departure.run();
       if (typeof MttPlanFeasibility !== 'undefined' && MttPlanFeasibility.run) MttPlanFeasibility.run();
       if (typeof MttPlanAbnormality !== 'undefined' && MttPlanAbnormality.run) MttPlanAbnormality.run();
       if (typeof MttSupervisor !== 'undefined' && MttSupervisor.render) MttSupervisor.render();
@@ -102,9 +101,6 @@ const MttApp = (() => {
         if (typeof MttTruckSizeDispatch !== 'undefined') {
           MttTruckSizeDispatch.onDataReady();
         }
-        if (typeof Mtt490Departure !== 'undefined') {
-          Mtt490Departure.onDataReady();
-        }
         if (typeof MttRouteExplorer !== 'undefined') {
           MttRouteExplorer.onDataReady();
         }
@@ -119,6 +115,9 @@ const MttApp = (() => {
         }
         if (typeof MttMonthlyReport !== 'undefined') {
           MttMonthlyReport.onDataReady();
+        }
+        if (typeof MttYunyiCj !== 'undefined') {
+          MttYunyiCj.onDataReady();
         }
       } catch (err) {
         console.error(err);
@@ -151,12 +150,12 @@ const MttApp = (() => {
     if (typeof MttPlanFeasibility !== 'undefined') MttPlanFeasibility.init();
     if (typeof MttPlanAbnormality !== 'undefined') MttPlanAbnormality.init();
     if (typeof MttTruckSizeDispatch !== 'undefined') MttTruckSizeDispatch.init();
-    if (typeof Mtt490Departure !== 'undefined') Mtt490Departure.init();
     if (typeof MttRouteExplorer !== 'undefined') MttRouteExplorer.init();
     if (typeof MttAllData !== 'undefined') MttAllData.init();
     if (typeof MttSupervisor !== 'undefined') MttSupervisor.init();
     if (typeof MttTravelReport !== 'undefined') MttTravelReport.init();
     if (typeof MttMonthlyReport !== 'undefined') MttMonthlyReport.init();
+    if (typeof MttYunyiCj !== 'undefined') MttYunyiCj.init();
 
     MttFileProcessor.init((d1, d2, group) => {
       runCompare(d1, d2, group || 'ALL', false);
@@ -179,7 +178,7 @@ const MttApp = (() => {
       const planAbn = document.getElementById('mttPlanAbnPanel');
       const routeEx = document.getElementById('mttRouteExPanel');
       const truckSize = document.getElementById('mttTruckSizePanel');
-      const d490 = document.getElementById('mtt490Panel');
+      const yunyiCj = document.getElementById('mttYunyiCjPanel');
       const btnDay = document.getElementById('tabMttDay');
       const btnAll = document.getElementById('tabMttAllData');
       const btnReport = document.getElementById('tabMttReport');
@@ -189,7 +188,7 @@ const MttApp = (() => {
       const btnPlanAbn = document.getElementById('tabMttPlanAbn');
       const btnRouteEx = document.getElementById('tabMttRouteEx');
       const btnTruckSize = document.getElementById('tabMttTruckSize');
-      const btn490 = document.getElementById('tabMtt490');
+      const btnYunyiCj = document.getElementById('tabMttYunyiCj');
       if (day) day.classList.add('hidden');
       if (all) all.classList.add('hidden');
       if (report) report.classList.add('hidden');
@@ -199,7 +198,7 @@ const MttApp = (() => {
       if (planAbn) planAbn.classList.add('hidden');
       if (routeEx) routeEx.classList.add('hidden');
       if (truckSize) truckSize.classList.add('hidden');
-      if (d490) d490.classList.add('hidden');
+      if (yunyiCj) yunyiCj.classList.add('hidden');
       if (btnDay) btnDay.classList.remove('active');
       if (btnAll) btnAll.classList.remove('active');
       if (btnReport) btnReport.classList.remove('active');
@@ -209,7 +208,7 @@ const MttApp = (() => {
       if (btnPlanAbn) btnPlanAbn.classList.remove('active');
       if (btnRouteEx) btnRouteEx.classList.remove('active');
       if (btnTruckSize) btnTruckSize.classList.remove('active');
-      if (btn490) btn490.classList.remove('active');
+      if (btnYunyiCj) btnYunyiCj.classList.remove('active');
       if (which === 'all') {
         if (all) all.classList.remove('hidden');
         if (btnAll) btnAll.classList.add('active');
@@ -238,14 +237,14 @@ const MttApp = (() => {
         if (truckSize) truckSize.classList.remove('hidden');
         if (btnTruckSize) btnTruckSize.classList.add('active');
         if (typeof MttTruckSizeDispatch !== 'undefined') MttTruckSizeDispatch.run();
-      } else if (which === 'd490') {
-        if (d490) d490.classList.remove('hidden');
-        if (btn490) btn490.classList.add('active');
-        if (typeof Mtt490Departure !== 'undefined') Mtt490Departure.run();
       } else if (which === 'routeEx') {
         if (routeEx) routeEx.classList.remove('hidden');
         if (btnRouteEx) btnRouteEx.classList.add('active');
         if (typeof MttRouteExplorer !== 'undefined') MttRouteExplorer.run();
+      } else if (which === 'yunyiCj') {
+        if (yunyiCj) yunyiCj.classList.remove('hidden');
+        if (btnYunyiCj) btnYunyiCj.classList.add('active');
+        if (typeof MttYunyiCj !== 'undefined') MttYunyiCj.render();
       } else {
         if (day) day.classList.remove('hidden');
         if (btnDay) btnDay.classList.add('active');
@@ -268,9 +267,9 @@ const MttApp = (() => {
     const btnRouteEx = document.getElementById('tabMttRouteEx');
     const btnTruckSizeOuter = document.getElementById('tabMttTruckSize');
     if (btnTruckSizeOuter) btnTruckSizeOuter.addEventListener('click', () => switchMainTab('truckSize'));
-    const btn490Outer = document.getElementById('tabMtt490');
-    if (btn490Outer) btn490Outer.addEventListener('click', () => switchMainTab('d490'));
     if (btnRouteEx) btnRouteEx.addEventListener('click', () => switchMainTab('routeEx'));
+    const btnYunyiCjOuter = document.getElementById('tabMttYunyiCj');
+    if (btnYunyiCjOuter) btnYunyiCjOuter.addEventListener('click', () => switchMainTab('yunyiCj'));
 
     // Truck owner filter (default SLU; All / other owners on demand)
     const selOwner = document.getElementById('selectOwner');
