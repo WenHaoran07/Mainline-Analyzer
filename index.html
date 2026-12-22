@@ -305,21 +305,27 @@
       background: #4A148C;
     }
     .card.broken-truck .card-btn {
-      background: #C62828;
+      background: #005e0c;
     }
     .card.broken-truck.pos-front:hover .card-btn {
-      background: #8E0000;
+      background: #00b32d;
     }
     .card.broken-truck .card-icon {
       background: #FFEBEE;
-      color: #C62828;
+      color: #006319;
     }
-    .card.future-update .card-btn {
-      background: var(--muted);
+
+    .card.yunyi-cj .card-btn {
+      background: #500101;
     }
-    .card.future-update.pos-front:hover .card-btn {
-      background: #004113;
+    .card.yunyi-cj.pos-front:hover .card-btn {
+      background: #ff0404;
     }
+    .card.yunyi-cj .card-icon {
+      background: #FFEBEE;
+      color: #410404;
+    }
+
 
     .carousel-controls {
       display: flex;
@@ -1012,28 +1018,22 @@
         <div class="card-btn">Open Broken Truck →</div>
       </a>
 
-<a class="card future-update" href="FutureUpdate.html" data-index="5" title=" Future Update">
-  <div class="card-icon" style="margin:0 auto 12px;width:72px;height:72px;border-radius:16px;background:#FFEBEE;display:flex;align-items:center;justify-content:center;font-size:2rem;">📑</div>
-  <h3 style="text-align:center;">Future Update</h3>
+<a class="card yunyi-cj" href="YunyiCjDepartureAnalyzer.html" data-index="5" title="Open Yunyi &amp; CJ Departure Monitor">
+  <img src="DeliveryTruck.gif" alt="Yunyi &amp; CJ Departure"
+       style="width:100%;height:200px;border-radius:12px 12px 0 0;display:block;margin:-28px -24px 16px -24px;width:calc(100% + 48px);"
+       onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+  <div class="card-icon" style="display:none;margin-left:auto;margin-right:auto;background:#FFEBEE;color:#C62828;">🚛</div>
+  <h3 style="text-align:center;">Yunyi &amp; CJ Departure</h3>
         <p>
- ㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤ
- ㅤㅤㅤㅤㅤㅤㅤㅤㅤ
- ㅤㅤㅤㅤㅤㅤㅤㅤㅤ
- ㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤ ㅤㅤㅤㅤㅤㅤㅤㅤㅤ
-  ㅤㅤㅤㅤㅤㅤㅤㅤㅤ
-   ㅤㅤㅤㅤㅤㅤㅤㅤㅤ
-    ㅤㅤㅤㅤㅤㅤㅤㅤㅤ ㅤㅤㅤㅤㅤㅤㅤㅤㅤ
-     ㅤㅤㅤㅤㅤㅤㅤㅤㅤ
-      ㅤㅤㅤㅤㅤㅤㅤㅤㅤ
-
-
+          Monitor Yunyi and CJ Smart departure share from the Transportation Comprehensive Report.
+          Track Luzon=VisMin vs Others, Own / 3PL mix, period trends, and export Excel.
         </p>
         <div class="card-meta">
-          <span class="badge target"></span>
-          <span class="badge"></span>
-          <span class="badge"></span>
+          <span class="badge target">Departure share</span>
+          <span class="badge">Yunyi · CJ Smart</span>
+          <span class="badge">Export Excel</span>
         </div>
-        <div class="card-btn">Future Update →</div>
+        <div class="card-btn">Open Departure Monitor →</div>
       </a>
 
       </div>
@@ -1047,7 +1047,7 @@
         <button type="button" class="dot" data-go="2" aria-label="Waiting for Departure"></button>
         <button type="button" class="dot" data-go="3" aria-label="Vehicle Size Accuracy"></button>
         <button type="button" class="dot" data-go="4" aria-label="Broken Truck"></button>
-        <button type="button" class="dot" data-go="5" aria-label="Future Update"></button>
+        <button type="button" class="dot" data-go="5" aria-label="Yunyi &amp; CJ Departure"></button>
       </div>
       <button type="button" class="nav-btn" id="btnNext" aria-label="Next">›</button>
     </div>
