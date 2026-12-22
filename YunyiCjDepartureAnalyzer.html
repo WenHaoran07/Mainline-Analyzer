@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Yunyi &amp; CJ Departure Monitor | J&amp;T</title>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+  <link rel="stylesheet" href="ycd.css">
+</head>
+<body>
+  <div class="header">
+    <div class="header-inner">
+      <div class="header-left">
+        <img src="Rider.gif" alt="J&amp;T Express Logo" class="logo-gif"
+             onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+        <div class="logo logo-fallback" style="display:none;">J&amp;T</div>
+        <div>
+          <h1>Yunyi &amp; CJ Departure Monitor</h1>
+          <p></p>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px;">
+        <a href="Index.html" style="display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,0.2);color:#fff;text-decoration:none;font-weight:600;font-size:0.88rem;padding:8px 14px;border-radius:8px;border:1px solid rgba(255,255,255,0.35);white-space:nowrap;">← Back to Hub</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="container">
+    <div class="upload-box" id="dropZone">
+      <img src="upload-file.gif" alt="Upload File" class="upload-gif"
+           onerror="this.outerHTML='<div class=&quot;upload-icon&quot;>📂</div>';">
+      <p><strong>Click to upload</strong> or drag &amp; drop Excel file</p>
+      <p><strong>YunyiCJDeparture.xlsx</strong> (Transportation Comprehensive Report)</p>
+      <input type="file" id="fileInput" accept=".xlsx,.xls">
+    </div>
+
+    <div id="loading" class="loading hidden">
+      <img src="jnt-loading.gif" alt="Loading..." class="loading-gif"
+           onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
+      <div class="spinner" style="display:none;"></div>
+      <div>Reading departure data, please wait...</div>
+    </div>
+
+    <div id="results" class="hidden">
+      <div id="ycMainPanel">
+        <div class="card yc-hero-card">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-start;">
+            <div> 
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <div class="yc-lang-toggle" role="group" aria-label="Language">
+                <button type="button" class="yc-lang-btn active" data-yc-lang="en">EN</button>
+                <button type="button" class="yc-lang-btn" data-yc-lang="zh">中文</button>
+              </div>
+              <button type="button" id="btnYcExport">⬇ Export Excel</button>
+            </div>
+          </div>
+
+          <div class="pe-toolbar yc-toolbar">
+            <div class="pe-subtabs">
+              <button type="button" class="pe-subtab active" data-yc-mode="threeMonths" data-yc-i18n="mode3m">3 months</button>
+              <button type="button" class="pe-subtab" data-yc-mode="monthly" data-yc-i18n="modeMonthly">Monthly</button>
+              <button type="button" class="pe-subtab" data-yc-mode="weekly" data-yc-i18n="modeWeekly">Weekly</button>
+              <button type="button" class="pe-subtab" data-yc-mode="daily" data-yc-i18n="modeDaily">Daily</button>
+              <button type="button" class="pe-subtab" data-yc-mode="specific" data-yc-i18n="modeSpecific">Specific</button>
+              <button type="button" class="pe-subtab" data-yc-mode="range" data-yc-i18n="modeRange">Range</button>
+            </div>
+            <div id="ycSpecificWrap" class="hidden">
+              <label class="pe-label" data-yc-i18n="period">Period</label>
+              <select id="ycSpecific"></select>
+            </div>
+            <div id="ycRangeWrap" class="hidden" style="display:flex;gap:8px;align-items:flex-end;">
+              <div>
+                <label class="pe-label" data-yc-i18n="from">From</label>
+                <select id="ycDateFrom"></select>
+              </div>
+              <div>
+                <label class="pe-label" data-yc-i18n="to">To</label>
+                <select id="ycDateTo"></select>
+              </div>
+            </div>
+            <button type="button" class="wm-run-btn" id="btnYcRun" data-yc-i18n="apply">Apply</button>
+          </div>
+          <div class="date-info" id="ycInfo">Upload the departure export to build Yunyi &amp; CJ share table.</div>
+          <div class="metrics" id="ycMetrics"></div>
+        </div>
+
+        <div class="split-row">
+          <div class="card">
+            <h2 style="margin:0 0 8px;"><span class="icon">📊</span> <span id="ycPieTitle">Dispatch mix</span></h2>
+            <div class="chart-wrap"><canvas id="ycChartPie"></canvas></div>
+          </div>
+          <div class="card">
+            <h2 style="margin:0 0 8px;"><span class="icon">📈</span> <span id="ycBarTitle">Dispatches by period</span></h2>
+            <div class="chart-wrap"><canvas id="ycChartBar"></canvas></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div id="ycTable"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="app-watermark">
+    © 2026 <strong>Vince Adesa</strong> — Yunyi &amp; CJ Departure Monitor
+  </footer>
+
+  <script src="ycdFileProcessor.js"></script>
+  <script src="ycdYunyiCj.js"></script>
+  <script src="ycdApp.js"></script>
+</body>
+</html>
