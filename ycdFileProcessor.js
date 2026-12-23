@@ -7,12 +7,58 @@
    Trucker: Carrier Name (col AB)
    Own vs 3PL: Carrier (col AC) = Own | Third party
    Route type: Destination Region (col P) → LUZON / VISMIN / OTHER
+   Line name:
+     203-460-0300       → dep DC 203, dest 460, plan 0300
+     460-751-750-0200   → dep 460, drops 751+750 (two-drop), plan 0200
+   Dedup: same Task ID + same key values → keep one row (covers two-drop
+     export duplicates and general duplicate task rows).
    ========================================================================== */
 const YcdFileProcessor = (() => {
   let storedRows = [];
   let storedDates = [];
 
   function pad2(n) { return String(n).padStart(2, '0'); }
+
+  /**
+   * Parse mission / reference line name.
+   * 203-460-0300     → { depDc:'203', destDcs:['460'], planTime:'0300', isTwoDrop:false }
+   * 460-751-750-0200 → { depDc:'460', destDcs:['751','750'], planTime:'0200', isTwoDrop:true }
+   * Last token that is 3–4 pure digits is treated as plan departure (HHMM).
+   */
+  function parseLineName(line) {
+    const parts = String(line || '').split(/[-/]/).map(s => s.trim()).filter(Boolean);
+    if (parts.length < 2) {
+      return { depDc: null, destDcs: [], planTime: null, isTwoDrop: false, parts };
+    }
+    let planTime = null;
+    let body = parts.slice();
+    const last = parts[parts.length - 1];
+    if (/^\d{3,4}$/.test(last)) {
+      planTime = last.length === 3 ? ('0' + last) : last;
+      body = parts.slice(0, -1);
+    }
+    const depDc = body[0] || null;
+    const destDcs = body.slice(1);
+    return {
+      depDc,
+      destDcs,
+      planTime,
+      isTwoDrop: destDcs.length >= 2,
+      parts
+    };
+  }
+
+  /** True when two rows are the same physical dispatch (duplicate export row). */
+  function isSameDispatch(a, b) {
+    return String(a.taskId ?? '') === String(b.taskId ?? '')
+      && a.dateKey === b.dateKey
+      && String(a.trucker || '') === String(b.trucker || '')
+      && String(a.plate ?? '') === String(b.plate ?? '')
+      && String(a.route || '') === String(b.route || '')
+      && String(a.destBranch || '') === String(b.destBranch || '')
+      && Number(a.lt || 0) === Number(b.lt || 0)
+      && String(a.carrierFlag || '') === String(b.carrierFlag || '');
+  }
 
   /**
    * Parse a cell value into a Date (local wall-clock as recorded in Excel).
@@ -327,6 +373,8 @@ const YcdFileProcessor = (() => {
             ? String(row[iOwner] == null ? '' : row[iOwner]).trim()
             : '';
           const ownFlag = normalizeCarrierOwn(carrierFlag);
+          const routeStr = refLine || lineName;
+          const parsed = parseLineName(routeStr);
 
           rows.push({
             dateKey,
@@ -337,7 +385,7 @@ const YcdFileProcessor = (() => {
             owner: routeOwner || fullName,
             carrierFlag,
             ownFlag,
-            route: refLine || lineName,
+            route: routeStr,
             lineName,
             destCode,
             destBranch,
@@ -346,12 +394,17 @@ const YcdFileProcessor = (() => {
             routeType: routeTypeFromRegion(
               destRegion || arrArea || depArea,
               destBranch,
-              refLine || lineName
+              routeStr
             ),
             depArea,
             arrArea,
             lt: iLt >= 0 ? (parseFloat(row[iLt]) || 0) : 0,
-            opDay: iOpDay >= 0 ? toOpDateKey(row[iOpDay]) : null
+            opDay: iOpDay >= 0 ? toOpDateKey(row[iOpDay]) : null,
+            // Line structure: 203-460-0300 or 460-751-750-0200 (two-drop)
+            depDc: parsed.depDc,
+            destDcs: parsed.destDcs,
+            planTime: parsed.planTime,
+            isTwoDrop: parsed.isTwoDrop
           });
         }
 
@@ -362,8 +415,42 @@ const YcdFileProcessor = (() => {
           );
         }
 
-        storedRows = rows;
-        storedDates = [...new Set(rows.map(r => r.dateKey))].sort();
+        // Dedup: same Task ID + same key values → keep one.
+        // Covers two-drop export duplicates and general duplicate task rows.
+        // If same Task ID but different values, keep both (should be rare).
+        const seenByTask = new Map();
+        const deduped = [];
+        let skippedDup = 0;
+        for (const rec of rows) {
+          const tid = rec.taskId != null && String(rec.taskId).trim() !== ''
+            ? String(rec.taskId).trim()
+            : null;
+          if (!tid) {
+            deduped.push(rec);
+            continue;
+          }
+          if (seenByTask.has(tid)) {
+            const prev = seenByTask.get(tid);
+            if (isSameDispatch(prev, rec)) {
+              skippedDup++;
+              continue; // ignore identical duplicate (incl. two-drop)
+            }
+            // Different payload under same Task ID — keep both
+            deduped.push(rec);
+            continue;
+          }
+          seenByTask.set(tid, rec);
+          deduped.push(rec);
+        }
+        if (skippedDup > 0) {
+          console.info(
+            '[YCD] Skipped ' + skippedDup +
+            ' duplicate Task ID row(s) with identical values (incl. two-drop).'
+          );
+        }
+
+        storedRows = deduped;
+        storedDates = [...new Set(deduped.map(r => r.dateKey))].sort();
 
         if (loading) loading.classList.add('hidden');
         if (results) results.classList.remove('hidden');
