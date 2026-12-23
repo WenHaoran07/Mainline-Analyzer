@@ -246,6 +246,12 @@ body {
   position: relative;
   height: 280px;
 }
+.yc-trend-wrap {
+  height: 340px;
+}
+.yc-trend-card {
+  border-top: 4px solid #1565C0;
+}
 
 .section-note {
   font-size: 0.8rem;
