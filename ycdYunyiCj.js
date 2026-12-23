@@ -15,6 +15,8 @@ const YcdYunyiCj = (() => {
   let lang = 'en'; // 'en' | 'zh'
   let chartPie = null;
   let chartBar = null;
+  let chartTrend = null;
+  let trendMode = 'day7'; // day7 | week8 | month
 
   const YUNYI_RE = /YUNYI/i;
   const CJ_RE = /CJ\s*SMART|CJSMART|\bCJ\b/i;
@@ -50,6 +52,10 @@ const YcdYunyiCj = (() => {
       footer: 'Yunyi + CJ Smart · share of all 3PL',
       pieTitle: 'Dispatch mix',
       barTitle: 'Dispatches by period',
+      trendTitle: 'Dispatch trend',
+      trendDay7: 'Last 7 days',
+      trendWeek8: 'Last 8 weeks',
+      trendMonth: 'All months',
       metricYunyi: 'Yunyi dispatches',
       metricCJ: 'CJ Smart dispatches',
       metricBoth: 'Yunyi + CJ Smart',
@@ -89,6 +95,10 @@ const YcdYunyiCj = (() => {
       footer: 'Yunyi + CJ Smart · 占全部3PL 比例',
       pieTitle: '发车占比',
       barTitle: '各周期发车数',
+      trendTitle: '发车趋势',
+      trendDay7: '近7天',
+      trendWeek8: '近8周',
+      trendMonth: '全部月份',
       metricYunyi: 'Yunyi 发车数',
       metricCJ: 'CJ Smart 发车数',
       metricBoth: 'Yunyi + CJ Smart',
@@ -123,8 +133,33 @@ const YcdYunyiCj = (() => {
     if (pieT) pieT.textContent = t('pieTitle');
     const barT = document.getElementById('ycBarTitle');
     if (barT) barT.textContent = t('barTitle');
+    const trendT = document.getElementById('ycTrendTitle');
+    if (trendT) trendT.textContent = t('trendTitle');
     document.querySelectorAll('[data-yc-lang]').forEach(btn => {
       btn.classList.toggle('active', btn.getAttribute('data-yc-lang') === lang);
+    });
+  }
+
+  /** Series for daily / weekly / monthly trend & export sheets */
+  function buildPeriodSeries(all, kind) {
+    let keys = [];
+    if (kind === 'day') keys = listDays(all);
+    else if (kind === 'week') keys = listWeeks(all);
+    else keys = listMonths(all);
+    return keys.map(function (k) {
+      const period = kind === 'day' ? { kind: 'day', key: k, label: k }
+        : (kind === 'week' ? { kind: 'week', key: k, label: k }
+          : { kind: 'month', key: k, label: monthLabel(k) });
+      const st = bucket(rowsForPeriod(all, period));
+      return {
+        label: period.label,
+        yunyi: st.yunyi.tot,
+        cj: st.cj.tot,
+        ycj: st.yunyi.tot + st.cj.tot,
+        other: st.other3pl != null ? st.other3pl : st.plExYunyi,
+        all3pl: st.all3pl != null ? st.all3pl : st.plInclYunyi,
+        grand: st.grand
+      };
     });
   }
 
@@ -668,6 +703,90 @@ const YcdYunyiCj = (() => {
       '</div>';
   }
 
+  function renderTrendChart(all) {
+    chartTrend = destroyChart(chartTrend);
+    if (typeof Chart === 'undefined') return;
+    const el = document.getElementById('ycChartTrend');
+    if (!el) return;
+
+    let series = [];
+    if (trendMode === 'day7') {
+      series = buildPeriodSeries(all, 'day').slice(-7);
+    } else if (trendMode === 'week8') {
+      series = buildPeriodSeries(all, 'week').slice(-8);
+    } else {
+      series = buildPeriodSeries(all, 'month');
+    }
+    if (!series.length) return;
+
+    if (typeof ChartDataLabels !== 'undefined' && !Chart._ycDatalabelsReg) {
+      Chart.register(ChartDataLabels);
+      Chart._ycDatalabelsReg = true;
+    }
+
+    chartTrend = new Chart(el, {
+      type: 'bar',
+      data: {
+        labels: series.map(function (s) { return s.label; }),
+        datasets: [
+          {
+            label: 'Yunyi',
+            data: series.map(function (s) { return s.yunyi; }),
+            backgroundColor: '#E60012',
+            borderRadius: 4,
+            datalabels: {
+              anchor: 'end', align: 'top', color: '#B71C1C',
+              font: { weight: '700', size: 11 },
+              formatter: function (v) { return v ? v.toLocaleString() : ''; }
+            }
+          },
+          {
+            label: 'CJ Smart',
+            data: series.map(function (s) { return s.cj; }),
+            backgroundColor: '#1565C0',
+            borderRadius: 4,
+            datalabels: {
+              anchor: 'end', align: 'top', color: '#0D47A1',
+              font: { weight: '700', size: 11 },
+              formatter: function (v) { return v ? v.toLocaleString() : ''; }
+            }
+          },
+          {
+            label: lang === 'zh' ? 'Yunyi+CJ 合计' : 'Yunyi + CJ',
+            data: series.map(function (s) { return s.ycj; }),
+            type: 'line',
+            borderColor: '#F9A825',
+            backgroundColor: 'transparent',
+            borderWidth: 2,
+            pointRadius: 5,
+            pointBackgroundColor: '#F9A825',
+            tension: 0.25,
+            datalabels: {
+              anchor: 'end', align: 'top', offset: 4, color: '#E65100',
+              backgroundColor: 'rgba(255,248,225,0.92)', borderRadius: 4,
+              padding: { top: 2, bottom: 2, left: 4, right: 4 },
+              font: { weight: '800', size: 11 },
+              formatter: function (v) { return v ? v.toLocaleString() : ''; }
+            }
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        layout: { padding: { top: 22 } },
+        plugins: {
+          legend: { position: 'bottom', labels: { boxWidth: 12, font: { weight: '600' } } },
+          datalabels: { display: true }
+        },
+        scales: {
+          y: { beginAtZero: true, ticks: { precision: 0 }, grace: '14%' }
+        }
+      }
+    });
+  }
+
   function renderCharts(cols) {
     chartPie = destroyChart(chartPie);
     chartBar = destroyChart(chartBar);
@@ -823,6 +942,7 @@ const YcdYunyiCj = (() => {
     applyStaticI18n();
     renderMetrics(cols);
     renderCharts(cols);
+    renderTrendChart(all);
     renderTable2(cols);
   }
 
@@ -943,9 +1063,9 @@ const YcdYunyiCj = (() => {
         ws.getCell(rL, 2).value = t('luzVis');
         ws.getCell(rO, 2).value = t('others');
         ws.getCell(rT, 2).value = t('total');
-        paintCell(ws.getCell(rL, 2), { h: 'left', fill: 'FFFAFAFA' });
-        paintCell(ws.getCell(rO, 2), { h: 'left', fill: 'FFFAFAFA' });
-        paintCell(ws.getCell(rT, 2), { bold: true, h: 'left', fill: 'FFFFF3E0' });
+        paintCell(ws.getCell(rL, 2), { h: 'center', fill: 'FFFAFAFA' });
+        paintCell(ws.getCell(rO, 2), { h: 'center', fill: 'FFFAFAFA' });
+        paintCell(ws.getCell(rT, 2), { bold: true, h: 'center', fill: 'FFFFF3E0' });
 
         cols.forEach(function (c, i) {
           const cTrips = 3 + i * 2;
@@ -1020,9 +1140,9 @@ const YcdYunyiCj = (() => {
       ws.getCell(rG, 2).value = t('total');
       ws.getCell(rP, 2).value = t('plIncl');
       ws.getCell(rX, 2).value = t('plExcl');
-      paintCell(ws.getCell(rG, 2), { bold: true, h: 'left', fill: 'FFFAFAFA' });
-      paintCell(ws.getCell(rP, 2), { h: 'left', fill: 'FFFAFAFA' });
-      paintCell(ws.getCell(rX, 2), { h: 'left', fill: 'FFFAFAFA' });
+      paintCell(ws.getCell(rG, 2), { bold: true, h: 'center', fill: 'FFFAFAFA' });
+      paintCell(ws.getCell(rP, 2), { h: 'center', fill: 'FFFAFAFA' });
+      paintCell(ws.getCell(rX, 2), { h: 'center', fill: 'FFFAFAFA' });
 
       cols.forEach(function (c, i) {
         const cTrips = 3 + i * 2;
@@ -1071,7 +1191,7 @@ const YcdYunyiCj = (() => {
       ws.mergeCells(row, 1, row, 2);
       const foot = ws.getCell(row, 1);
       foot.value = t('footer');
-      paintCell(foot, { bold: true, fill: 'FFFFEBEE', h: 'left' });
+      paintCell(foot, { bold: true, fill: 'FFFFEBEE', h: 'center' });
       paintCell(ws.getCell(row, 2), { fill: 'FFFFEBEE' });
 
       cols.forEach(function (c, i) {
@@ -1097,63 +1217,47 @@ const YcdYunyiCj = (() => {
         paintCell(dCell, { bold: true, fill: 'FFFFEBEE' });
       }
 
-      // ========== Side tables: Daily / Weekly / Monthly dispatch counts ==========
-      // Start 2 columns to the right of the main table
-      const side0 = lastCol + 2; // period label
-      const sideCols = 6; // Period, Yunyi, CJ, Yunyi+CJ, Other 3PL, All 3PL
-
-      function buildPeriodSeries(kind) {
-        // kind: 'day' | 'week' | 'month'
-        let keys = [];
-        if (kind === 'day') keys = listDays(all);
-        else if (kind === 'week') keys = listWeeks(all);
-        else keys = listMonths(all);
-        return keys.map(function (k) {
-          const period = kind === 'day' ? { kind: 'day', key: k, label: k }
-            : (kind === 'week' ? { kind: 'week', key: k, label: k }
-              : { kind: 'month', key: k, label: monthLabel(k) });
-          const st = bucket(rowsForPeriod(all, period));
-          return {
-            label: period.label,
-            yunyi: st.yunyi.tot,
-            cj: st.cj.tot,
-            ycj: st.yunyi.tot + st.cj.tot,
-            other: st.other3pl != null ? st.other3pl : st.plExYunyi,
-            all3pl: st.all3pl != null ? st.all3pl : st.plInclYunyi
-          };
-        });
+      // Column widths — Share sheet
+      ws.getColumn(1).width = 14;
+      ws.getColumn(2).width = 22;
+      for (let i = 0; i < nP; i++) {
+        ws.getColumn(3 + i * 2).width = 10;
+        ws.getColumn(4 + i * 2).width = 10;
       }
+      if (hasDelta) ws.getColumn(lastCol).width = 10;
+      ws.getRow(1).height = 22;
+      ws.getRow(2).height = 20;
 
-      function writeSideTable(startRow, title, series) {
+      // ========== Separate sheets: Daily / Weekly / Monthly ==========
+      function writePeriodSheet(sheetName, title, series) {
+        const sh = wb.addWorksheet(sheetName, { views: [{ state: 'frozen', ySplit: 2 }] });
         const headers = lang === 'zh'
-          ? ['周期', 'Yunyi', 'CJ Smart', 'Yunyi+CJ（含）', '其他3PL（不含）', '全部3PL']
-          : ['Period', 'Yunyi', 'CJ Smart', 'Yunyi+CJ (incl.)', 'Other 3PL (excl.)', 'All 3PL'];
+          ? ['周期', 'Yunyi', 'CJ Smart', 'Yunyi+CJ（含）', '其他3PL（不含）', '全部3PL', '全部发车']
+          : ['Period', 'Yunyi', 'CJ Smart', 'Yunyi+CJ (incl.)', 'Other 3PL (excl.)', 'All 3PL', 'All dispatches'];
 
-        // Title row
-        ws.mergeCells(startRow, side0, startRow, side0 + sideCols - 1);
-        const titleCell = ws.getCell(startRow, side0);
+        // Title
+        sh.mergeCells(1, 1, 1, headers.length);
+        const titleCell = sh.getCell(1, 1);
         titleCell.value = title;
         paintRed(titleCell);
-        for (let c = 1; c < sideCols; c++) paintRed(ws.getCell(startRow, side0 + c));
+        for (let c = 2; c <= headers.length; c++) paintRed(sh.getCell(1, c));
 
-        // Header row
-        const hr = startRow + 1;
+        // Headers
         headers.forEach(function (lab, i) {
-          const cell = ws.getCell(hr, side0 + i);
+          const cell = sh.getCell(2, i + 1);
           cell.value = lab;
           paintRed(cell);
         });
 
-        // Data rows
-        let r = hr + 1;
-        let sumY = 0, sumC = 0, sumYC = 0, sumO = 0, sumA = 0;
+        let r = 3;
+        let sumY = 0, sumC = 0, sumYC = 0, sumO = 0, sumA = 0, sumG = 0;
         series.forEach(function (row, idx) {
-          const vals = [row.label, row.yunyi, row.cj, row.ycj, row.other, row.all3pl];
+          const vals = [row.label, row.yunyi, row.cj, row.ycj, row.other, row.all3pl, row.grand != null ? row.grand : ''];
           vals.forEach(function (v, i) {
-            const cell = ws.getCell(r, side0 + i);
+            const cell = sh.getCell(r, i + 1);
             cell.value = v;
             paintCell(cell, {
-              h: i === 0 ? 'left' : 'center',
+              h: 'center',
               fill: idx % 2 ? 'FFF5F5F5' : null,
               bold: false
             });
@@ -1163,61 +1267,45 @@ const YcdYunyiCj = (() => {
           sumYC += row.ycj;
           sumO += row.other;
           sumA += row.all3pl;
+          sumG += row.grand || 0;
           r++;
         });
 
-        // Total row
         const totals = lang === 'zh'
-          ? ['合计', sumY, sumC, sumYC, sumO, sumA]
-          : ['Total', sumY, sumC, sumYC, sumO, sumA];
+          ? ['合计', sumY, sumC, sumYC, sumO, sumA, sumG]
+          : ['Total', sumY, sumC, sumYC, sumO, sumA, sumG];
         totals.forEach(function (v, i) {
-          const cell = ws.getCell(r, side0 + i);
+          const cell = sh.getCell(r, i + 1);
           cell.value = v;
-          paintCell(cell, { bold: true, fill: 'FFFFF3E0', h: i === 0 ? 'left' : 'center' });
+          paintCell(cell, { bold: true, fill: 'FFFFF3E0', h: 'center' });
         });
 
-        return r + 2; // next block start (1 blank row)
+        sh.getColumn(1).width = 16;
+        sh.getColumn(2).width = 12;
+        sh.getColumn(3).width = 12;
+        sh.getColumn(4).width = 16;
+        sh.getColumn(5).width = 16;
+        sh.getColumn(6).width = 12;
+        sh.getColumn(7).width = 14;
+        sh.getRow(1).height = 22;
+        sh.getRow(2).height = 20;
       }
 
-      const dailySeries = buildPeriodSeries('day');
-      const weeklySeries = buildPeriodSeries('week');
-      const monthlySeries = buildPeriodSeries('month');
-
-      let sideRow = 1;
-      sideRow = writeSideTable(
-        sideRow,
+      writePeriodSheet(
+        lang === 'zh' ? '每日发车' : 'Daily',
         lang === 'zh' ? '每日发车数 · Yunyi / CJ Smart / 3PL' : 'Daily dispatches · Yunyi / CJ Smart / 3PL',
-        dailySeries
+        buildPeriodSeries(all, 'day')
       );
-      sideRow = writeSideTable(
-        sideRow,
+      writePeriodSheet(
+        lang === 'zh' ? '每周发车' : 'Weekly',
         lang === 'zh' ? '每周发车数 · Yunyi / CJ Smart / 3PL' : 'Weekly dispatches · Yunyi / CJ Smart / 3PL',
-        weeklySeries
+        buildPeriodSeries(all, 'week')
       );
-      writeSideTable(
-        sideRow,
+      writePeriodSheet(
+        lang === 'zh' ? '每月发车' : 'Monthly',
         lang === 'zh' ? '每月发车数 · Yunyi / CJ Smart / 3PL' : 'Monthly dispatches · Yunyi / CJ Smart / 3PL',
-        monthlySeries
+        buildPeriodSeries(all, 'month')
       );
-
-      // Column widths
-      ws.getColumn(1).width = 12;
-      ws.getColumn(2).width = 18;
-      for (let i = 0; i < nP; i++) {
-        ws.getColumn(3 + i * 2).width = 10;
-        ws.getColumn(4 + i * 2).width = 10;
-      }
-      if (hasDelta) ws.getColumn(lastCol).width = 10;
-      // Side table widths
-      ws.getColumn(side0).width = 14;
-      ws.getColumn(side0 + 1).width = 10;
-      ws.getColumn(side0 + 2).width = 11;
-      ws.getColumn(side0 + 3).width = 14;
-      ws.getColumn(side0 + 4).width = 14;
-      ws.getColumn(side0 + 5).width = 10;
-
-      ws.getRow(1).height = 22;
-      ws.getRow(2).height = 20;
 
       const buf = await wb.xlsx.writeBuffer();
       const blob = new Blob([buf], {
@@ -1283,6 +1371,26 @@ const YcdYunyiCj = (() => {
         lang = btn.getAttribute('data-yc-lang') === 'zh' ? 'zh' : 'en';
         applyStaticI18n();
         render();
+      });
+    });
+    document.querySelectorAll('[data-yc-trend]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        trendMode = btn.getAttribute('data-yc-trend') || 'day7';
+        document.querySelectorAll('[data-yc-trend]').forEach(b => {
+          const on = b === btn;
+          b.classList.toggle('active', on);
+          if (on) {
+            b.style.background = '#E60012';
+            b.style.color = '#fff';
+            b.style.borderColor = '#E60012';
+          } else {
+            b.style.background = '#FAFAFA';
+            b.style.color = '#757575';
+            b.style.borderColor = '#E0E0E0';
+          }
+        });
+        const all = getAllRows();
+        if (all.length) renderTrendChart(all);
       });
     });
     applyStaticI18n();
