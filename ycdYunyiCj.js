@@ -24,7 +24,7 @@ const YcdYunyiCj = (() => {
     en: {
       title: 'Yunyi & CJ Dispatches',
       tag: 'Dispatches · Share',
-      subtitle: 'Dispatches by Yunyi & CJ Smart · date = Actual Truck Departure Time · Carrier R/S · Own/3PL = col CD',
+      subtitle: 'Dispatches by Yunyi & CJ Smart · date = Actual departure (op-day 18:00 cut-off) · Carrier Name (AB) · Own/3PL (AC)',
       mode3m: '3 months',
       modeMonthly: 'Monthly',
       modeWeekly: 'Weekly',
@@ -56,14 +56,14 @@ const YcdYunyiCj = (() => {
       metric3pl: 'All 3PL',
       metricGrand: 'All dispatches',
       noPeriod: 'No periods available. Upload data or adjust the filter.',
-      needUpload: 'Upload the Transportation Comprehensive Report (Yunyi/CJ departure export) first.',
-      info: 'Mode {mode} · {n} period(s) · Date = Actual Truck Departure · Merged share = company ÷ Grand · Total share = company ÷ 3PL',
+      needUpload: 'Upload the Transportation tracking query export (Actual departure / Carrier Name) first.',
+      info: 'Mode {mode} · {n} period(s) · Date = Actual departure (op-day 18:00) · Merged share = company ÷ Grand · Total share = company ÷ 3PL',
       nothingExport: 'Nothing to export.'
     },
     zh: {
       title: 'Yunyi & CJ 发车数',
       tag: '发车数 · 占比',
-      subtitle: 'Yunyi 与 CJ Smart 发车数 · 日期=实际发车时间 · 承运商 R/S · 自有/三方 = CD列',
+      subtitle: 'Yunyi 与 CJ Smart 发车数 · 日期=实际发车时间（18:00运营日切分）· 承运商 AB · 自有/三方 = AC列',
       mode3m: '近3个月',
       modeMonthly: '月度',
       modeWeekly: '周度',
@@ -95,8 +95,8 @@ const YcdYunyiCj = (() => {
       metric3pl: '全部 3PL',
       metricGrand: '全部发车',
       noPeriod: '没有可用周期。请上传数据或调整筛选。',
-      needUpload: '请先上传 Transportation Comprehensive Report（发车监控导出）。',
-      info: '模式 {mode} · {n} 个周期 · 日期=实际发车时间 · 合并占比=公司÷总计 · Total占比=公司÷3PL',
+      needUpload: '请先上传 Transportation tracking query 导出（实际发车时间 / 承运商名称）。',
+      info: '模式 {mode} · {n} 个周期 · 日期=实际发车时间（18:00运营日）· 合并占比=公司÷总计 · Total占比=公司÷3PL',
       nothingExport: '没有可导出的数据。'
     }
   };
