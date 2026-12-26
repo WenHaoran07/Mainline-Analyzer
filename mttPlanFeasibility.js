@@ -13,11 +13,19 @@ const MttPlanFeasibility = (() => {
   let tripTypeFilter = 'ALL'; // ALL | DIRECT | MULTI | BACKLOAD
   let selectedWeek = null;
   let selectedMonth = null;
+  let selectedTruckers = null; // null = all, Set of names = filter
   let chartTop = null;
   let chartScatter = null;
+  let chartTdDaily = null;
+  let chartTdWeekly = null;
+  let chartTdExpand = null;
+  let lastTdDaily = [];
+  let lastTdWeekly = [];
+  let lastTdTruckerName = null;
   let lastRows = [];
   let lastAgg = [];
   let lastPlanAgg = [];
+  let selectedDetailTrucker = null;
 
   function pad2(n) { return String(n).padStart(2, '0'); }
 
@@ -101,24 +109,85 @@ const MttPlanFeasibility = (() => {
       rows = rows.filter(r => monthKey(r.dateKey) === selectedMonth);
     }
 
+    if (selectedTruckers && selectedTruckers.size) {
+      rows = rows.filter(r => selectedTruckers.has(String(r.trucker || '').trim() || '(blank)'));
+    }
+
     const q = String(searchRoute || '').trim().toLowerCase();
     if (q) {
       rows = rows.filter(r =>
         String(r.route || '').toLowerCase().includes(q) ||
         String(r.region || '').toLowerCase().includes(q) ||
-        String(r.dcIntended || '').toLowerCase().includes(q)
+        String(r.dcIntended || '').toLowerCase().includes(q) ||
+        String(r.trucker || '').toLowerCase().includes(q)
       );
     }
     return rows;
   }
 
+  function listTruckers(rows) {
+    return [...new Set((rows || []).map(r => String(r.trucker || '').trim() || '(blank)'))]
+      .filter(Boolean)
+      .sort(function (a, b) { return a.localeCompare(b); });
+  }
+
+  function getSelectedTruckerSet() {
+    const list = document.getElementById('pfTruckerList');
+    if (!list) return null;
+    const boxes = [...list.querySelectorAll('input[type=checkbox]')];
+    if (!boxes.length) return null;
+    const checked = boxes.filter(b => b.checked).map(b => b.value);
+    if (!checked.length || checked.length === boxes.length) return null; // all
+    return new Set(checked);
+  }
+
+  function updateTruckerToggleLabel() {
+    const toggle = document.getElementById('pfTruckerToggle');
+    const list = document.getElementById('pfTruckerList');
+    if (!toggle || !list) return;
+    const boxes = [...list.querySelectorAll('input[type=checkbox]')];
+    const n = boxes.filter(b => b.checked).length;
+    const total = boxes.length;
+    if (!total || n === total) toggle.textContent = 'All truckers ▾';
+    else if (n === 0) toggle.textContent = 'None selected ▾';
+    else if (n === 1) toggle.textContent = (boxes.find(b => b.checked).value) + ' ▾';
+    else toggle.textContent = n + ' truckers selected ▾';
+  }
+
+  function fillTruckerList() {
+    const list = document.getElementById('pfTruckerList');
+    if (!list) return;
+    const names = listTruckers(getAllRows());
+    const prev = getSelectedTruckerSet();
+    list.innerHTML = names.map(function (n) {
+      const checked = !prev || prev.has(n) ? ' checked' : '';
+      return '<label class="wm-dd-item"><input type="checkbox" value="' +
+        String(n).replace(/"/g, '&quot;') + '"' + checked + '> ' +
+        String(n).replace(/</g, '&lt;') + '</label>';
+    }).join('');
+    // if nothing was previous filter, all checked
+    if (!prev) {
+      list.querySelectorAll('input[type=checkbox]').forEach(c => { c.checked = true; });
+    }
+    list.querySelectorAll('input[type=checkbox]').forEach(c => {
+      c.addEventListener('change', function () {
+        selectedTruckers = getSelectedTruckerSet();
+        updateTruckerToggleLabel();
+      });
+    });
+    updateTruckerToggleLabel();
+  }
+
   function aggregateByRoute(rows) {
     const map = {};
     rows.forEach(r => {
-      const key = (r.route || '(blank)').trim() || '(blank)';
+      const route = (r.route || '(blank)').trim() || '(blank)';
+      const trucker = String(r.trucker || '').trim() || '(blank)';
+      const key = route + '\t' + trucker;
       if (!map[key]) {
         map[key] = {
-          route: key,
+          route: route,
+          trucker: trucker,
           region: r.region || '(blank)',
           type: r.routeType || 'OTHER',
           tripTypeCounts: {},
@@ -167,6 +236,7 @@ const MttPlanFeasibility = (() => {
       });
       return {
         route: a.route,
+        trucker: a.trucker || '(blank)',
         region: a.region,
         type: a.type,
         tripType: tripType,
@@ -205,10 +275,13 @@ const MttPlanFeasibility = (() => {
   function aggregatePlanByRoute(rows) {
     const map = {};
     rows.forEach(function (r) {
-      const key = (r.route || '(blank)').trim() || '(blank)';
+      const route = (r.route || '(blank)').trim() || '(blank)';
+      const trucker = String(r.trucker || '').trim() || '(blank)';
+      const key = route + '\t' + trucker;
       if (!map[key]) {
         map[key] = {
-          route: key,
+          route: route,
+          trucker: trucker,
           region: r.region || '(blank)',
           type: r.routeType || 'OTHER',
           tripTypeCounts: {},
@@ -233,6 +306,7 @@ const MttPlanFeasibility = (() => {
       const distinct = new Set(plans.map(function (v) { return +(v.toFixed(6)); }));
       return {
         route: a.route,
+        trucker: a.trucker || '(blank)',
         region: a.region,
         type: a.type,
         tripType: tripType,
@@ -243,7 +317,10 @@ const MttPlanFeasibility = (() => {
         modePlan: modeValue(plans),
         distinctPlans: distinct.size
       };
-    }).sort(function (a, b) { return a.route.localeCompare(b.route); });
+    }).sort(function (a, b) {
+      const tr = String(a.trucker || '').localeCompare(String(b.trucker || ''));
+      return tr || a.route.localeCompare(b.route);
+    });
   }
 
   function sortRows(list) {
@@ -262,7 +339,10 @@ const MttPlanFeasibility = (() => {
         arr.sort((a, b) => b.trips - a.trips);
         break;
       case 'route-asc':
-        arr.sort((a, b) => a.route.localeCompare(b.route));
+        arr.sort((a, b) => a.route.localeCompare(b.route) || String(a.trucker || '').localeCompare(String(b.trucker || '')));
+        break;
+      case 'trucker-asc':
+        arr.sort((a, b) => String(a.trucker || '').localeCompare(String(b.trucker || '')) || a.route.localeCompare(b.route));
         break;
       case 'overrun-desc':
       default:
@@ -452,7 +532,7 @@ const MttPlanFeasibility = (() => {
     const count = document.getElementById('pfTableCount');
     if (!body) return;
     if (!agg.length) {
-      body.innerHTML = '<tr><td colspan="12">No routes match the current filters.</td></tr>';
+      body.innerHTML = '<tr><td colspan="14">No routes match the current filters.</td></tr>';
       if (count) count.textContent = '0 routes';
       return;
     }
@@ -463,6 +543,7 @@ const MttPlanFeasibility = (() => {
       return `<tr class="${rowCls}">
         <td>${i + 1}</td>
         <td><strong>${escapeHtml(r.route)}</strong></td>
+        <td>${escapeHtml(r.trucker || '(blank)')}</td>
         <td>${escapeHtml(r.region)}</td>
         <td><span class="pf-type-pill">${escapeHtml(tripTypeLabel(r.tripType))}</span></td>
         <td><span class="pf-type-pill">${escapeHtml(r.type)}</span></td>
@@ -491,7 +572,7 @@ const MttPlanFeasibility = (() => {
     const count = document.getElementById('pfPlanTableCount');
     if (!body) return;
     if (!list || !list.length) {
-      body.innerHTML = '<tr><td colspan="11">No routes match the current filters.</td></tr>';
+      body.innerHTML = '<tr><td colspan="12">No routes match the current filters.</td></tr>';
       if (count) count.textContent = '0 routes';
       return;
     }
@@ -499,6 +580,7 @@ const MttPlanFeasibility = (() => {
       return '<tr>' +
         '<td>' + (i + 1) + '</td>' +
         '<td><strong>' + escapeHtml(r.route) + '</strong></td>' +
+        '<td>' + escapeHtml(r.trucker || '(blank)') + '</td>' +
         '<td>' + escapeHtml(r.region) + '</td>' +
         '<td><span class="pf-type-pill">' + escapeHtml(tripTypeLabel(r.tripType)) + '</span></td>' +
         '<td><span class="pf-type-pill">' + escapeHtml(r.type) + '</span></td>' +
@@ -528,7 +610,8 @@ const MttPlanFeasibility = (() => {
     if (agg.length === 1) {
       const route = agg[0].route;
       const trips = (lastRows || [])
-        .filter(r => (r.route || '(blank)').trim() === route)
+        .filter(r => (r.route || '(blank)').trim() === route &&
+          (String(r.trucker || '').trim() || '(blank)') === (agg[0].trucker || '(blank)'))
         .slice()
         .sort((a, b) => String(a.dateKey || '').localeCompare(String(b.dateKey || '')) || String(a.taskId || '').localeCompare(String(b.taskId || '')));
 
@@ -708,7 +791,658 @@ const MttPlanFeasibility = (() => {
     el.innerHTML = html;
   }
 
+
+  function summarizeTrucker(name, rows) {
+    const trips = rows.length;
+    const onTime = rows.filter(r => r.onTime === 'YES').length;
+    const late = rows.filter(r => r.onTime === 'NO').length;
+    const sumA = rows.reduce((s, r) => s + (Number(r.actualTT) || 0), 0);
+    const sumP = rows.reduce((s, r) => s + (Number(r.planTT) || 0), 0);
+    const avgA = trips ? sumA / trips : 0;
+    const avgP = trips ? sumP / trips : 0;
+    const over = rows.filter(r => {
+      const a = Number(r.actualTT) || 0, p = Number(r.planTT) || 0;
+      return p > 0 && a > p;
+    }).length;
+    const routes = new Set(rows.map(r => (r.route || '').trim()).filter(Boolean)).size;
+    return {
+      trucker: name,
+      trips, onTime, late, routes,
+      avgActual: avgA,
+      avgPlan: avgP,
+      avgDiff: avgA - avgP,
+      pctOver: trips ? over / trips : 0,
+      lateRate: trips ? late / trips : 0
+    };
+  }
+
+
+  function destroyTdCharts() {
+    if (chartTdDaily) try { chartTdDaily.destroy(); } catch (e) {}
+    if (chartTdWeekly) try { chartTdWeekly.destroy(); } catch (e) {}
+    chartTdDaily = null;
+    chartTdWeekly = null;
+  }
+
+  /** Draw numeric labels on line/bar points */
+  const valueLabelPlugin = {
+    id: 'pfValueLabels',
+    afterDatasetsDraw: function (chart) {
+      const ctx = chart.ctx;
+      chart.data.datasets.forEach(function (ds, di) {
+        const meta = chart.getDatasetMeta(di);
+        if (meta.hidden) return;
+        meta.data.forEach(function (el, i) {
+          const raw = ds.data[i];
+          if (raw == null || raw === '') return;
+          const pos = el.tooltipPosition ? el.tooltipPosition() : { x: el.x, y: el.y };
+          let text;
+          if (ds.yAxisID === 'y1') {
+            text = (Number(raw) * 100).toFixed(0) + '%';
+          } else {
+            text = String(Math.round(Number(raw)));
+          }
+          ctx.save();
+          ctx.font = 'bold 10px Segoe UI, system-ui, sans-serif';
+          ctx.fillStyle = ds.borderColor || ds.backgroundColor || '#424242';
+          if (typeof ctx.fillStyle === 'string' && ctx.fillStyle.indexOf('rgba') === 0) {
+            ctx.fillStyle = '#424242';
+          }
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'bottom';
+          ctx.fillText(text, pos.x, pos.y - 4);
+          ctx.restore();
+        });
+      });
+    }
+  };
+
+  function buildDailyTrend(rows) {
+    const map = {};
+    rows.forEach(function (r) {
+      const dk = r.dateKey || '';
+      if (!dk) return;
+      if (!map[dk]) map[dk] = { dateKey: dk, trips: 0, onTime: 0, late: 0 };
+      map[dk].trips += 1;
+      if (r.onTime === 'YES') map[dk].onTime += 1;
+      else if (r.onTime === 'NO') map[dk].late += 1;
+    });
+    return Object.values(map).sort(function (a, b) {
+      return String(a.dateKey).localeCompare(String(b.dateKey));
+    }).map(function (d) {
+      d.rate = d.trips ? d.onTime / d.trips : 0;
+      return d;
+    });
+  }
+
+  function buildWeeklyTrend(rows) {
+    const map = {};
+    rows.forEach(function (r) {
+      const wk = weekKey(r.dateKey);
+      if (!wk) return;
+      if (!map[wk]) map[wk] = { week: wk, trips: 0, onTime: 0, late: 0 };
+      map[wk].trips += 1;
+      if (r.onTime === 'YES') map[wk].onTime += 1;
+      else if (r.onTime === 'NO') map[wk].late += 1;
+    });
+    return Object.values(map).sort(function (a, b) {
+      return String(a.week).localeCompare(String(b.week));
+    }).map(function (d) {
+      d.rate = d.trips ? d.onTime / d.trips : 0;
+      return d;
+    });
+  }
+
+  function statusOfRouteRow(r) {
+    if (r.avgDiff > 15 || r.pctOver >= 0.4) return 'Tight / over plan';
+    if (r.avgDiff > 5 || r.pctOver >= 0.25) return 'Watch';
+    return 'OK';
+  }
+
+  function openTruckerDetail(name) {
+    const panel = document.getElementById('pfTruckerDetail');
+    if (!panel) return;
+    const rows = (lastRows || []).filter(function (r) {
+      return (String(r.trucker || '').trim() || '(blank)') === name;
+    });
+    selectedDetailTrucker = name;
+
+    // Highlight active card
+    document.querySelectorAll('.pf-trucker-card').forEach(function (c) {
+      c.classList.toggle('pf-tc-active', c.getAttribute('data-trucker') === name);
+    });
+
+    const s = summarizeTrucker(name, rows);
+    const nameEl = document.getElementById('pfTdName');
+    const subEl = document.getElementById('pfTdSub');
+    if (nameEl) nameEl.textContent = name;
+    if (subEl) {
+      subEl.textContent = s.routes + ' routes · ' + s.trips + ' trips under current filters';
+    }
+
+    const kpis = document.getElementById('pfTdKpis');
+    if (kpis) {
+      kpis.innerHTML =
+        '<div class="pf-td-kpi"><span>Total trips</span><strong>' + s.trips.toLocaleString() + '</strong></div>' +
+        '<div class="pf-td-kpi ok"><span>On time</span><strong>' + s.onTime.toLocaleString() + '</strong></div>' +
+        '<div class="pf-td-kpi bad"><span>Late</span><strong>' + s.late.toLocaleString() + '</strong></div>' +
+        '<div class="pf-td-kpi mid"><span>Late rate</span><strong>' + fmtPct(s.lateRate) + '</strong></div>' +
+        '<div class="pf-td-kpi"><span>Routes</span><strong>' + s.routes.toLocaleString() + '</strong></div>' +
+        '<div class="pf-td-kpi"><span>vs plan</span><strong class="' + diffCls(s.avgDiff) + '">' + fmtHmsSigned(s.avgDiff) + '</strong></div>';
+    }
+
+    // Routes table
+    const routeAgg = aggregateByRoute(rows).sort(function (a, b) {
+      return (b.late - a.late) || (b.trips - a.trips) || String(a.route).localeCompare(String(b.route));
+    });
+    const body = document.getElementById('pfTdRouteBody');
+    const cnt = document.getElementById('pfTdRouteCount');
+    if (cnt) cnt.textContent = routeAgg.length + ' route' + (routeAgg.length === 1 ? '' : 's');
+    if (body) {
+      if (!routeAgg.length) {
+        body.innerHTML = '<tr><td colspan="12">No routes for this trucker under current filters.</td></tr>';
+      } else {
+        body.innerHTML = routeAgg.map(function (r, i) {
+          const st = statusOfRouteRow(r);
+          const stCls = st === 'OK' ? 'pos' : (st.indexOf('Watch') >= 0 ? '' : 'neg');
+          return '<tr>' +
+            '<td>' + (i + 1) + '</td>' +
+            '<td><strong>' + escapeHtml(r.route) + '</strong></td>' +
+            '<td>' + escapeHtml(r.region || '—') + '</td>' +
+            '<td>' + escapeHtml(tripTypeLabel(r.tripType)) + '</td>' +
+            '<td>' + r.trips + '</td>' +
+            '<td class="pos">' + r.onTime + '</td>' +
+            '<td class="neg">' + r.late + '</td>' +
+            '<td>' + fmtPct(r.lateRate) + '</td>' +
+            '<td>' + fmtHms(r.avgPlan) + '</td>' +
+            '<td>' + fmtHms(r.avgActual) + '</td>' +
+            '<td class="' + diffCls(r.avgDiff) + '">' + fmtHmsSigned(r.avgDiff) + '</td>' +
+            '<td class="' + stCls + '">' + st + '</td>' +
+            '</tr>';
+        }).join('');
+      }
+    }
+
+    // Charts
+    destroyTdCharts();
+    const daily = buildDailyTrend(rows);
+    const weekly = buildWeeklyTrend(rows);
+    lastTdDaily = daily;
+    lastTdWeekly = weekly;
+    lastTdTruckerName = name;
+    const elD = document.getElementById('pfTdDailyChart');
+    const elW = document.getElementById('pfTdWeeklyChart');
+    if (typeof Chart !== 'undefined' && elD) {
+      chartTdDaily = new Chart(elD, {
+        type: 'line',
+        data: {
+          labels: daily.map(function (d) { return String(d.dateKey).slice(5); }),
+          datasets: [
+            {
+              label: 'Trips',
+              data: daily.map(function (d) { return d.trips; }),
+              borderColor: '#1565C0',
+              backgroundColor: 'rgba(21,101,192,0.08)',
+              borderWidth: 2.5,
+              pointRadius: 4,
+              pointBackgroundColor: '#1565C0',
+              tension: 0.25,
+              yAxisID: 'y'
+            },
+            {
+              label: 'On time',
+              data: daily.map(function (d) { return d.onTime; }),
+              borderColor: '#2E7D32',
+              backgroundColor: 'transparent',
+              borderWidth: 2,
+              pointRadius: 3,
+              tension: 0.25,
+              yAxisID: 'y'
+            },
+            {
+              label: 'Late',
+              data: daily.map(function (d) { return d.late; }),
+              borderColor: '#C62828',
+              backgroundColor: 'transparent',
+              borderWidth: 2,
+              pointRadius: 3,
+              tension: 0.25,
+              yAxisID: 'y'
+            },
+            {
+              label: 'On-time rate',
+              data: daily.map(function (d) { return d.rate; }),
+              borderColor: '#FF8F00',
+              borderDash: [5, 4],
+              borderWidth: 2,
+              pointRadius: 3,
+              tension: 0.2,
+              yAxisID: 'y1'
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10, weight: '600' } } },
+            tooltip: {
+              callbacks: {
+                label: function (ctx) {
+                  if (ctx.dataset.yAxisID === 'y1') {
+                    return ' ' + ctx.dataset.label + ': ' + (Number(ctx.parsed.y) * 100).toFixed(1) + '%';
+                  }
+                  return ' ' + ctx.dataset.label + ': ' + ctx.parsed.y;
+                }
+              }
+            }
+          },
+          scales: {
+            x: { ticks: { font: { size: 9 }, maxRotation: 45 }, grid: { display: false } },
+            y: {
+              beginAtZero: true,
+              title: { display: true, text: 'Trips', font: { size: 10 } },
+              ticks: { precision: 0, font: { size: 10 } },
+              grid: { color: '#F0F0F0' }
+            },
+            y1: {
+              position: 'right',
+              min: 0,
+              max: 1,
+              grid: { drawOnChartArea: false },
+              ticks: {
+                callback: function (v) { return Math.round(v * 100) + '%'; },
+                font: { size: 10 }
+              },
+              title: { display: true, text: 'Rate', font: { size: 10 } }
+            }
+          }
+        },
+        plugins: [valueLabelPlugin]
+      });
+    }
+    if (typeof Chart !== 'undefined' && elW) {
+      chartTdWeekly = new Chart(elW, {
+        type: 'bar',
+        data: {
+          labels: weekly.map(function (d) { return d.week; }),
+          datasets: [
+            {
+              label: 'Trips',
+              data: weekly.map(function (d) { return d.trips; }),
+              backgroundColor: 'rgba(21,101,192,0.55)',
+              borderColor: '#1565C0',
+              borderWidth: 1,
+              borderRadius: 4,
+              yAxisID: 'y'
+            },
+            {
+              label: 'Late',
+              data: weekly.map(function (d) { return d.late; }),
+              backgroundColor: 'rgba(198,40,40,0.55)',
+              borderColor: '#C62828',
+              borderWidth: 1,
+              borderRadius: 4,
+              yAxisID: 'y'
+            },
+            {
+              type: 'line',
+              label: 'On-time rate',
+              data: weekly.map(function (d) { return d.rate; }),
+              borderColor: '#FF8F00',
+              backgroundColor: 'transparent',
+              borderWidth: 2.5,
+              pointRadius: 4,
+              pointBackgroundColor: '#FF8F00',
+              tension: 0.2,
+              yAxisID: 'y1'
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10, weight: '600' } } },
+            tooltip: {
+              callbacks: {
+                label: function (ctx) {
+                  if (ctx.dataset.yAxisID === 'y1') {
+                    return ' ' + ctx.dataset.label + ': ' + (Number(ctx.parsed.y) * 100).toFixed(1) + '%';
+                  }
+                  return ' ' + ctx.dataset.label + ': ' + ctx.parsed.y;
+                }
+              }
+            }
+          },
+          scales: {
+            x: { ticks: { font: { size: 9 }, maxRotation: 30 }, grid: { display: false } },
+            y: {
+              beginAtZero: true,
+              stacked: false,
+              title: { display: true, text: 'Trips', font: { size: 10 } },
+              ticks: { precision: 0, font: { size: 10 } },
+              grid: { color: '#F0F0F0' }
+            },
+            y1: {
+              position: 'right',
+              min: 0,
+              max: 1,
+              grid: { drawOnChartArea: false },
+              ticks: {
+                callback: function (v) { return Math.round(v * 100) + '%'; },
+                font: { size: 10 }
+              },
+              title: { display: true, text: 'Rate', font: { size: 10 } }
+            }
+          }
+        },
+        plugins: [valueLabelPlugin]
+      });
+    }
+
+    panel.classList.remove('hidden');
+    try { panel.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {}
+  }
+
+
+  function closeChartExpand() {
+    if (chartTdExpand) try { chartTdExpand.destroy(); } catch (e) {}
+    chartTdExpand = null;
+    const ov = document.getElementById('pfChartExpandOverlay');
+    if (ov) {
+      ov.classList.add('hidden');
+      ov.setAttribute('aria-hidden', 'true');
+    }
+  }
+
+  function openChartExpand(kind) {
+    const ov = document.getElementById('pfChartExpandOverlay');
+    const canvas = document.getElementById('pfChartExpandCanvas');
+    const titleEl = document.getElementById('pfChartExpandTitle');
+    const subEl = document.getElementById('pfChartExpandSub');
+    if (!ov || !canvas || typeof Chart === 'undefined') return;
+
+    const isDaily = kind === 'daily';
+    const data = isDaily ? lastTdDaily : lastTdWeekly;
+    if (!data || !data.length) {
+      alert('No trend data to expand for this trucker.');
+      return;
+    }
+
+    if (titleEl) {
+      titleEl.textContent = (isDaily ? 'Daily trend' : 'Weekly trend') +
+        (lastTdTruckerName ? ' · ' + lastTdTruckerName : '');
+    }
+    if (subEl) {
+      subEl.textContent = isDaily
+        ? 'Trips, on time, late and on-time rate by day'
+        : 'Weekly volume, late count and on-time rate';
+    }
+
+    if (chartTdExpand) try { chartTdExpand.destroy(); } catch (e) {}
+    chartTdExpand = null;
+
+    const labels = isDaily
+      ? data.map(function (d) { return String(d.dateKey).slice(5); })
+      : data.map(function (d) { return d.week; });
+
+    let config;
+    if (isDaily) {
+      config = {
+        type: 'line',
+        data: {
+          labels: labels,
+          datasets: [
+            {
+              label: 'Trips',
+              data: data.map(function (d) { return d.trips; }),
+              borderColor: '#1565C0',
+              backgroundColor: 'rgba(21,101,192,0.08)',
+              borderWidth: 3,
+              pointRadius: 5,
+              pointBackgroundColor: '#1565C0',
+              tension: 0.25,
+              yAxisID: 'y'
+            },
+            {
+              label: 'On time',
+              data: data.map(function (d) { return d.onTime; }),
+              borderColor: '#2E7D32',
+              backgroundColor: 'transparent',
+              borderWidth: 2.5,
+              pointRadius: 4,
+              tension: 0.25,
+              yAxisID: 'y'
+            },
+            {
+              label: 'Late',
+              data: data.map(function (d) { return d.late; }),
+              borderColor: '#C62828',
+              backgroundColor: 'transparent',
+              borderWidth: 2.5,
+              pointRadius: 4,
+              tension: 0.25,
+              yAxisID: 'y'
+            },
+            {
+              label: 'On-time rate',
+              data: data.map(function (d) { return d.rate; }),
+              borderColor: '#FF8F00',
+              borderDash: [5, 4],
+              borderWidth: 2.5,
+              pointRadius: 4,
+              tension: 0.2,
+              yAxisID: 'y1'
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 12, weight: '600' } } },
+            tooltip: {
+              callbacks: {
+                label: function (ctx) {
+                  if (ctx.dataset.yAxisID === 'y1') {
+                    return ' ' + ctx.dataset.label + ': ' + (Number(ctx.parsed.y) * 100).toFixed(1) + '%';
+                  }
+                  return ' ' + ctx.dataset.label + ': ' + ctx.parsed.y;
+                }
+              }
+            }
+          },
+          scales: {
+            x: { ticks: { font: { size: 11 }, maxRotation: 45 }, grid: { display: false } },
+            y: {
+              beginAtZero: true,
+              title: { display: true, text: 'Trips', font: { size: 12 } },
+              ticks: { precision: 0, font: { size: 11 } },
+              grid: { color: '#F0F0F0' }
+            },
+            y1: {
+              position: 'right',
+              min: 0,
+              max: 1,
+              grid: { drawOnChartArea: false },
+              ticks: {
+                callback: function (v) { return Math.round(v * 100) + '%'; },
+                font: { size: 11 }
+              },
+              title: { display: true, text: 'Rate', font: { size: 12 } }
+            }
+          }
+        },
+        plugins: [valueLabelPlugin]
+      };
+    } else {
+      config = {
+        type: 'bar',
+        data: {
+          labels: labels,
+          datasets: [
+            {
+              label: 'Trips',
+              data: data.map(function (d) { return d.trips; }),
+              backgroundColor: 'rgba(21,101,192,0.55)',
+              borderColor: '#1565C0',
+              borderWidth: 1,
+              borderRadius: 4,
+              yAxisID: 'y'
+            },
+            {
+              label: 'Late',
+              data: data.map(function (d) { return d.late; }),
+              backgroundColor: 'rgba(198,40,40,0.55)',
+              borderColor: '#C62828',
+              borderWidth: 1,
+              borderRadius: 4,
+              yAxisID: 'y'
+            },
+            {
+              type: 'line',
+              label: 'On-time rate',
+              data: data.map(function (d) { return d.rate; }),
+              borderColor: '#FF8F00',
+              backgroundColor: 'transparent',
+              borderWidth: 3,
+              pointRadius: 5,
+              pointBackgroundColor: '#FF8F00',
+              tension: 0.2,
+              yAxisID: 'y1'
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 12, weight: '600' } } },
+            tooltip: {
+              callbacks: {
+                label: function (ctx) {
+                  if (ctx.dataset.yAxisID === 'y1') {
+                    return ' ' + ctx.dataset.label + ': ' + (Number(ctx.parsed.y) * 100).toFixed(1) + '%';
+                  }
+                  return ' ' + ctx.dataset.label + ': ' + ctx.parsed.y;
+                }
+              }
+            }
+          },
+          scales: {
+            x: { ticks: { font: { size: 11 }, maxRotation: 30 }, grid: { display: false } },
+            y: {
+              beginAtZero: true,
+              title: { display: true, text: 'Trips', font: { size: 12 } },
+              ticks: { precision: 0, font: { size: 11 } },
+              grid: { color: '#F0F0F0' }
+            },
+            y1: {
+              position: 'right',
+              min: 0,
+              max: 1,
+              grid: { drawOnChartArea: false },
+              ticks: {
+                callback: function (v) { return Math.round(v * 100) + '%'; },
+                font: { size: 11 }
+              },
+              title: { display: true, text: 'Rate', font: { size: 12 } }
+            }
+          }
+        },
+        plugins: [valueLabelPlugin]
+      };
+    }
+
+    chartTdExpand = new Chart(canvas, config);
+    ov.classList.remove('hidden');
+    ov.setAttribute('aria-hidden', 'false');
+  }
+
+  function closeTruckerDetail() {
+    selectedDetailTrucker = null;
+    destroyTdCharts();
+    closeChartExpand();
+    const panel = document.getElementById('pfTruckerDetail');
+    if (panel) panel.classList.add('hidden');
+    document.querySelectorAll('.pf-trucker-card').forEach(function (c) {
+      c.classList.remove('pf-tc-active');
+    });
+  }
+
+  function renderTruckerSummary(baseRows) {
+    const el = document.getElementById('pfTruckerSummary');
+    if (!el) return;
+    // Show only when a subset of truckers is selected
+    if (!selectedTruckers || !selectedTruckers.size) {
+      el.classList.add('hidden');
+      el.innerHTML = '';
+      closeTruckerDetail();
+      return;
+    }
+    const names = [...selectedTruckers].sort(function (a, b) { return a.localeCompare(b); });
+    const cards = names.map(function (name) {
+      const rows = baseRows.filter(r => (String(r.trucker || '').trim() || '(blank)') === name);
+      const s = summarizeTrucker(name, rows);
+      const lateTone = s.lateRate >= 0.25 ? 'pf-tc-tone-bad' : (s.lateRate >= 0.12 ? 'pf-tc-tone-mid' : 'pf-tc-tone-ok');
+      return (
+        '<div class="pf-trucker-card ' + lateTone + '" data-trucker="' + escapeHtml(s.trucker).replace(/"/g, '&quot;') + '" role="button" tabindex="0" title="Click to open trucker detail">' +
+          '<div class="pf-tc-head">' +
+            '<div class="pf-tc-avatar">🚛</div>' +
+            '<div class="pf-tc-name">' + escapeHtml(s.trucker) + '</div>' +
+            '<div class="pf-tc-late-pill">Late rate <strong>' + fmtPct(s.lateRate) + '</strong></div>' +
+            '<span class="pf-tc-click-hint">Click for routes & trends →</span>' +
+          '</div>' +
+          '<div class="pf-tc-grid">' +
+            '<div class="pf-tc-cell"><span>Trips</span><strong>' + s.trips.toLocaleString() + '</strong></div>' +
+            '<div class="pf-tc-cell"><span>Routes</span><strong>' + s.routes.toLocaleString() + '</strong></div>' +
+            '<div class="pf-tc-cell pf-tc-ok"><span>On time</span><strong>' + s.onTime.toLocaleString() + '</strong></div>' +
+            '<div class="pf-tc-cell pf-tc-bad"><span>Late</span><strong>' + s.late.toLocaleString() + '</strong></div>' +
+            '<div class="pf-tc-cell"><span>Avg plan</span><strong>' + fmtHms(s.avgPlan) + '</strong></div>' +
+            '<div class="pf-tc-cell"><span>Avg actual</span><strong>' + fmtHms(s.avgActual) + '</strong></div>' +
+            '<div class="pf-tc-cell"><span>vs plan</span><strong class="' + diffCls(s.avgDiff) + '">' + fmtHmsSigned(s.avgDiff) + '</strong></div>' +
+            '<div class="pf-tc-cell"><span>Slower than plan</span><strong>' + fmtPct(s.pctOver) + '</strong></div>' +
+          '</div>' +
+          '<div class="pf-tc-foot">Scoped to current filters · scope / period / trip type / on-time</div>' +
+        '</div>'
+      );
+    }).join('');
+    el.innerHTML =
+      '<div class="pf-trucker-summary-title">' +
+        '<span class="pf-ts-icon">📊</span>' +
+        '<span>Selected trucker summary</span>' +
+        '<span class="pf-ts-count">' + names.length + '</span>' +
+      '</div>' + cards;
+    el.classList.remove('hidden');
+    el.querySelectorAll('.pf-trucker-card').forEach(function (card) {
+      card.addEventListener('click', function () {
+        const n = card.getAttribute('data-trucker');
+        if (n) openTruckerDetail(n);
+      });
+      card.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          const n = card.getAttribute('data-trucker');
+          if (n) openTruckerDetail(n);
+        }
+      });
+    });
+    // Keep detail open if still selected
+    if (selectedDetailTrucker && names.indexOf(selectedDetailTrucker) >= 0) {
+      openTruckerDetail(selectedDetailTrucker);
+    } else {
+      closeTruckerDetail();
+    }
+  }
+
   function run() {
+    selectedTruckers = getSelectedTruckerSet();
+    updateTruckerToggleLabel();
     const all = getAllRows();
     if (!all.length) {
       const body = document.getElementById('pfTableBody');
@@ -732,10 +1466,14 @@ const MttPlanFeasibility = (() => {
         ? (selectedWeek || '—')
         : (periodMode === 'month' ? (selectedMonth || '—') : 'All dates');
       const tt = tripTypeFilter === 'ALL' ? 'All types' : tripTypeLabel(tripTypeFilter);
-      info.innerHTML = `Scope <span class="badge">${scope}</span> · Period <span class="badge">${periodLabel}</span> · Trip type <span class="badge">${tt}</span> · On-time <span class="badge">${onTimeFilter}</span>`;
+      const trLab = (selectedTruckers && selectedTruckers.size)
+        ? (selectedTruckers.size === 1 ? [...selectedTruckers][0] : (selectedTruckers.size + ' truckers'))
+        : 'All truckers';
+      info.innerHTML = `Scope <span class="badge">${scope}</span> · Period <span class="badge">${periodLabel}</span> · Trip type <span class="badge">${tt}</span> · On-time <span class="badge">${onTimeFilter}</span> · Trucker <span class="badge">${escapeHtml(trLab)}</span>`;
     }
 
     renderMetrics(agg, base);
+    renderTruckerSummary(base);
     renderTopProblems(agg);
     renderInsight(agg);
     renderTable(agg);
@@ -751,6 +1489,8 @@ const MttPlanFeasibility = (() => {
   }
 
   function onDataReady() {
+    selectedTruckers = null;
+    fillTruckerList();
     const all = getAllRows();
     if (!all.length) return;
     populatePeriodSelectors(all);
@@ -826,6 +1566,8 @@ const MttPlanFeasibility = (() => {
     const clear = document.getElementById('pfClear');
     if (clear) {
       clear.addEventListener('click', () => {
+        selectedTruckers = null;
+        fillTruckerList();
         searchRoute = '';
         onTimeFilter = 'ALL';
         tripTypeFilter = 'ALL';
@@ -856,10 +1598,71 @@ const MttPlanFeasibility = (() => {
       });
     }
 
+
+    // Multi-select trucker dropdown
+    fillTruckerList();
+    const pfToggle = document.getElementById('pfTruckerToggle');
+    const pfPanel = document.getElementById('pfTruckerPanel');
+    if (pfToggle && pfPanel) {
+      pfToggle.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        const open = pfPanel.classList.contains('hidden');
+        // close other panels first
+        document.querySelectorAll('.wm-dd-panel').forEach(function (p) {
+          if (p !== pfPanel) p.classList.add('hidden');
+        });
+        pfPanel.classList.toggle('hidden', !open);
+      });
+    }
+    const pfAll = document.getElementById('pfTruckerAll');
+    if (pfAll) {
+      pfAll.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        document.querySelectorAll('#pfTruckerList input[type=checkbox]').forEach(function (c) { c.checked = true; });
+        selectedTruckers = null;
+        updateTruckerToggleLabel();
+      });
+    }
+    const pfNone = document.getElementById('pfTruckerNone');
+    if (pfNone) {
+      pfNone.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        document.querySelectorAll('#pfTruckerList input[type=checkbox]').forEach(function (c) { c.checked = false; });
+        selectedTruckers = new Set();
+        updateTruckerToggleLabel();
+      });
+    }
+    // Single shared outside-click closer (once)
+    if (!window.__mttWmDdCloser) {
+      window.__mttWmDdCloser = true;
+      document.addEventListener('click', function (e) {
+        if (e.target.closest && e.target.closest('.wm-dd')) return;
+        document.querySelectorAll('.wm-dd-panel').forEach(function (p) {
+          p.classList.add('hidden');
+        });
+      });
+    }
+
     const btnExpF = document.getElementById('btnPfExportFeas');
     if (btnExpF) btnExpF.addEventListener('click', () => exportFeasibilityTable());
     const btnExpP = document.getElementById('btnPfExportPlan');
     if (btnExpP) btnExpP.addEventListener('click', () => exportPlanTable());
+    const tdClose = document.getElementById('pfTdClose');
+    if (tdClose) tdClose.addEventListener('click', closeTruckerDetail);
+    const expD = document.getElementById('pfTdExpandDaily');
+    const expW = document.getElementById('pfTdExpandWeekly');
+    const expClose = document.getElementById('pfChartExpandClose');
+    const expOv = document.getElementById('pfChartExpandOverlay');
+    if (expD) expD.addEventListener('click', function (e) { e.stopPropagation(); openChartExpand('daily'); });
+    if (expW) expW.addEventListener('click', function (e) { e.stopPropagation(); openChartExpand('weekly'); });
+    if (expClose) expClose.addEventListener('click', closeChartExpand);
+    if (expOv) expOv.addEventListener('click', function (e) { if (e.target === expOv) closeChartExpand(); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') closeChartExpand();
+    });
 
     syncPeriodUI();
   }
@@ -913,6 +1716,190 @@ const MttPlanFeasibility = (() => {
     URL.revokeObjectURL(url);
   }
 
+
+  function safeSheetName(name, used) {
+    let base = String(name || 'Sheet').replace(/[\\/*?:\[\]]/g, ' ').trim() || 'Sheet';
+    if (base.length > 28) base = base.slice(0, 28);
+    let n = base, i = 2;
+    while (used.has(n.toLowerCase())) {
+      const suffix = '_' + i;
+      n = (base.slice(0, Math.max(1, 31 - suffix.length)) + suffix);
+      i++;
+    }
+    used.add(n.toLowerCase());
+    return n;
+  }
+
+  function writeFeasSheet(wb, sheetName, rows, usedNames) {
+    const name = safeSheetName(sheetName, usedNames);
+    const ws = wb.addWorksheet(name, { views: [{ state: 'frozen', ySplit: 2 }] });
+    ws.mergeCells(1, 1, 1, 14);
+    const title = ws.getCell(1, 1);
+    title.value = 'Plan Feasibility · ' + sheetName;
+    title.font = { bold: true, size: 13, color: { argb: 'FFFFFFFF' } };
+    title.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFC00000' } };
+    title.alignment = { horizontal: 'center', vertical: 'middle' };
+    ws.getRow(1).height = 24;
+    const headers = ['#', 'Route', 'Trucker', 'Region', 'Trip type', 'Scope', 'Trips', 'On Time', 'Not On Time',
+      'Avg Plan TT', 'Avg Actual TT', 'Avg Diff (hrs)', 'Slower than plan', 'Status'];
+    const hr = ws.addRow(headers);
+    styleHeaderRow(hr);
+    rows.forEach(function (r, i) {
+      const status = r.avgDiff > 15 || r.pctOver >= 0.4 ? 'Tight / over plan'
+        : (r.avgDiff > 5 || r.pctOver >= 0.25 ? 'Watch' : 'OK');
+      const row = ws.addRow([
+        i + 1, r.route, r.trucker || '', r.region, tripTypeLabel(r.tripType), r.type, r.trips, r.onTime, r.late,
+        r.avgPlan, r.avgActual, r.avgDiff, r.pctOver, status
+      ]);
+      styleDataRow(row, i % 2 === 1);
+      row.getCell(10).numFmt = '0.00';
+      row.getCell(11).numFmt = '0.00';
+      row.getCell(12).numFmt = '0.00';
+      row.getCell(13).numFmt = '0.0%';
+    });
+    [6, 14, 14, 12, 12, 10, 8, 10, 12, 12, 12, 12, 14, 14].forEach(function (w, i) {
+      ws.getColumn(i + 1).width = w;
+    });
+  }
+
+  function writePlanSheet(wb, sheetName, rows, usedNames) {
+    const name = safeSheetName(sheetName, usedNames);
+    const ws = wb.addWorksheet(name, { views: [{ state: 'frozen', ySplit: 2 }] });
+    ws.mergeCells(1, 1, 1, 12);
+    const title = ws.getCell(1, 1);
+    title.value = 'Plan TT by Route · ' + sheetName;
+    title.font = { bold: true, size: 13, color: { argb: 'FFFFFFFF' } };
+    title.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFC00000' } };
+    title.alignment = { horizontal: 'center', vertical: 'middle' };
+    ws.getRow(1).height = 24;
+    const headers = ['#', 'Route', 'Trucker', 'Region', 'Trip type', 'Scope', 'Trips',
+      'Min Plan', 'Mode Plan', 'Max Plan', 'Avg Plan', 'Distinct plans'];
+    const hr = ws.addRow(headers);
+    styleHeaderRow(hr);
+    rows.forEach(function (r, i) {
+      const row = ws.addRow([
+        i + 1, r.route, r.trucker || '', r.region, tripTypeLabel(r.tripType), r.type, r.trips,
+        r.minPlan, r.modePlan, r.maxPlan, r.avgPlan, r.distinctPlans
+      ]);
+      styleDataRow(row, i % 2 === 1);
+      [8, 9, 10, 11].forEach(function (c) { row.getCell(c).numFmt = '0.00'; });
+    });
+    [6, 14, 14, 12, 12, 10, 8, 12, 12, 12, 12, 12].forEach(function (w, i) {
+      ws.getColumn(i + 1).width = w;
+    });
+  }
+
+  function writeSummarySheet(wb, baseRows, usedNames) {
+    const name = safeSheetName('Summary', usedNames);
+    const ws = wb.addWorksheet(name, { views: [{ state: 'frozen', ySplit: 2 }] });
+    ws.mergeCells(1, 1, 1, 10);
+    const title = ws.getCell(1, 1);
+    title.value = 'Selected trucker summary';
+    title.font = { bold: true, size: 13, color: { argb: 'FFFFFFFF' } };
+    title.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFC00000' } };
+    title.alignment = { horizontal: 'center', vertical: 'middle' };
+    const headers = ['Trucker', 'Trips', 'Routes', 'On Time', 'Late', 'Late rate',
+      'Avg Plan', 'Avg Actual', 'vs Plan', 'Slower than plan'];
+    const hr = ws.addRow(headers);
+    styleHeaderRow(hr);
+    let names;
+    if (selectedTruckers && selectedTruckers.size) names = [...selectedTruckers].sort();
+    else names = listTruckers(baseRows);
+    names.forEach(function (n, i) {
+      const rows = baseRows.filter(r => (String(r.trucker || '').trim() || '(blank)') === n);
+      const s = summarizeTrucker(n, rows);
+      const row = ws.addRow([
+        s.trucker, s.trips, s.routes, s.onTime, s.late, s.lateRate,
+        s.avgPlan, s.avgActual, s.avgDiff, s.pctOver
+      ]);
+      styleDataRow(row, i % 2 === 1);
+      row.getCell(6).numFmt = '0.0%';
+      row.getCell(7).numFmt = '0.00';
+      row.getCell(8).numFmt = '0.00';
+      row.getCell(9).numFmt = '0.00';
+      row.getCell(10).numFmt = '0.0%';
+    });
+    [18, 10, 10, 10, 10, 10, 12, 12, 12, 14].forEach(function (w, i) {
+      ws.getColumn(i + 1).width = w;
+    });
+  }
+
+
+  function writeTruckerDetailSheet(wb, truckerName, tripRows, routeAgg, usedNames) {
+    const name = safeSheetName(truckerName, usedNames);
+    const ws = wb.addWorksheet(name, { views: [{ state: 'frozen', ySplit: 2 }] });
+    const s = summarizeTrucker(truckerName, tripRows);
+    const daily = buildDailyTrend(tripRows);
+    const weekly = buildWeeklyTrend(tripRows);
+
+    // Title
+    ws.mergeCells(1, 1, 1, 12);
+    const title = ws.getCell(1, 1);
+    title.value = 'Plan Feasibility · ' + truckerName;
+    title.font = { bold: true, size: 13, color: { argb: 'FFFFFFFF' } };
+    title.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFC00000' } };
+    title.alignment = { horizontal: 'center', vertical: 'middle' };
+    ws.getRow(1).height = 24;
+
+    // KPI block
+    ws.addRow(['Trucker summary']);
+    ws.getRow(2).font = { bold: true, color: { argb: 'FFB71C1C' } };
+    const kpiHeader = ws.addRow(['Trucker', 'Total trips', 'On time', 'Late', 'Late rate', 'Routes', 'Avg plan (hrs)', 'Avg actual (hrs)', 'vs plan (hrs)', 'Slower than plan']);
+    styleHeaderRow(kpiHeader);
+    const kpiRow = ws.addRow([
+      s.trucker, s.trips, s.onTime, s.late, s.lateRate, s.routes, s.avgPlan, s.avgActual, s.avgDiff, s.pctOver
+    ]);
+    styleDataRow(kpiRow, false);
+    kpiRow.getCell(5).numFmt = '0.0%';
+    kpiRow.getCell(7).numFmt = '0.00';
+    kpiRow.getCell(8).numFmt = '0.00';
+    kpiRow.getCell(9).numFmt = '0.00';
+    kpiRow.getCell(10).numFmt = '0.0%';
+
+    ws.addRow([]);
+    ws.addRow(['Routes run by trucker']);
+    ws.lastRow.font = { bold: true, color: { argb: 'FFB71C1C' } };
+    const rh = ws.addRow(['#', 'Route', 'Region', 'Trip type', 'Trips', 'On Time', 'Late', 'Late rate', 'Avg Plan', 'Avg Actual', 'vs Plan', 'Status']);
+    styleHeaderRow(rh);
+    (routeAgg || []).forEach(function (r, i) {
+      const row = ws.addRow([
+        i + 1, r.route, r.region, tripTypeLabel(r.tripType), r.trips, r.onTime, r.late,
+        r.lateRate, r.avgPlan, r.avgActual, r.avgDiff, statusOfRouteRow(r)
+      ]);
+      styleDataRow(row, i % 2 === 1);
+      row.getCell(8).numFmt = '0.0%';
+      row.getCell(9).numFmt = '0.00';
+      row.getCell(10).numFmt = '0.00';
+      row.getCell(11).numFmt = '0.00';
+    });
+
+    ws.addRow([]);
+    ws.addRow(['Daily trend']);
+    ws.lastRow.font = { bold: true, color: { argb: 'FFB71C1C' } };
+    const dh = ws.addRow(['Date', 'Trips', 'On time', 'Late', 'On-time rate']);
+    styleHeaderRow(dh);
+    daily.forEach(function (d, i) {
+      const row = ws.addRow([d.dateKey, d.trips, d.onTime, d.late, d.rate]);
+      styleDataRow(row, i % 2 === 1);
+      row.getCell(5).numFmt = '0.0%';
+    });
+
+    ws.addRow([]);
+    ws.addRow(['Weekly trend']);
+    ws.lastRow.font = { bold: true, color: { argb: 'FFB71C1C' } };
+    const wh = ws.addRow(['Week', 'Trips', 'On time', 'Late', 'On-time rate']);
+    styleHeaderRow(wh);
+    weekly.forEach(function (d, i) {
+      const row = ws.addRow([d.week, d.trips, d.onTime, d.late, d.rate]);
+      styleDataRow(row, i % 2 === 1);
+      row.getCell(5).numFmt = '0.0%';
+    });
+
+    [6, 16, 12, 12, 10, 10, 10, 12, 12, 12, 12, 16].forEach(function (w, i) {
+      ws.getColumn(i + 1).width = w;
+    });
+  }
+
   async function exportFeasibilityTable() {
     if (!lastAgg || !lastAgg.length) {
       alert('No feasibility rows to export. Apply filters first.');
@@ -922,40 +1909,32 @@ const MttPlanFeasibility = (() => {
       await ensureExcelJS();
       const wb = new ExcelJS.Workbook();
       wb.creator = 'Mainline Travel Time Analyzer';
-      const ws = wb.addWorksheet('Route Plan vs Actual', {
-        views: [{ state: 'frozen', ySplit: 2 }]
-      });
-      ws.mergeCells(1, 1, 1, 13);
-      const title = ws.getCell(1, 1);
-      title.value = 'Plan Feasibility · Route plan vs actual';
-      title.font = { bold: true, size: 13, color: { argb: 'FFFFFFFF' } };
-      title.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFC00000' } };
-      title.alignment = { horizontal: 'center', vertical: 'middle' };
-      ws.getRow(1).height = 24;
+      const used = new Set();
+      const base = lastRows || [];
+      writeSummarySheet(wb, base, used);
 
-      const headers = ['#', 'Route', 'Region', 'Trip type', 'Scope', 'Trips', 'On Time', 'Not On Time',
-        'Avg Plan TT', 'Avg Actual TT', 'Avg Diff (hrs)', 'Slower than plan', 'Status'];
-      const hr = ws.addRow(headers);
-      styleHeaderRow(hr);
+      writeFeasSheet(wb, 'All selected', lastAgg, used);
 
-      lastAgg.forEach(function (r, i) {
-        const status = r.avgDiff > 15 || r.pctOver >= 0.4 ? 'Tight / over plan'
-          : (r.avgDiff > 5 || r.pctOver >= 0.25 ? 'Watch' : 'OK');
-        const row = ws.addRow([
-          i + 1, r.route, r.region, tripTypeLabel(r.tripType), r.type, r.trips, r.onTime, r.late,
-          r.avgPlan, r.avgActual, r.avgDiff,
-          r.pctOver, status
-        ]);
-        styleDataRow(row, i % 2 === 1);
-        row.getCell(9).numFmt = '0.00';
-        row.getCell(10).numFmt = '0.00';
-        row.getCell(11).numFmt = '0.00';
-        row.getCell(12).numFmt = '0.0%';
+      // One detailed sheet per trucker: KPI + routes + daily/weekly trend
+      const byTrRows = {};
+      (lastRows || []).forEach(function (r) {
+        const k = String(r.trucker || '').trim() || '(blank)';
+        if (!byTrRows[k]) byTrRows[k] = [];
+        byTrRows[k].push(r);
       });
-      [6, 14, 12, 12, 10, 8, 10, 12, 12, 12, 12, 14, 14].forEach(function (w, i) {
-        ws.getColumn(i + 1).width = w;
+      let names = Object.keys(byTrRows).sort(function (a, b) { return a.localeCompare(b); });
+      if (selectedTruckers && selectedTruckers.size) {
+        names = names.filter(function (n) { return selectedTruckers.has(n); });
+      }
+      // Cap sheets if huge (safety)
+      names.slice(0, 40).forEach(function (n) {
+        const tripRows = byTrRows[n] || [];
+        const routeAgg = aggregateByRoute(tripRows).sort(function (a, b) {
+          return (b.late - a.late) || (b.trips - a.trips);
+        });
+        writeTruckerDetailSheet(wb, n, tripRows, routeAgg, used);
       });
-      await downloadWorkbook(wb, 'Plan_Feasibility_Route_vs_Actual.xlsx');
+      await downloadWorkbook(wb, 'Plan_Feasibility_by_Trucker.xlsx');
     } catch (err) {
       console.error(err);
       alert('Export failed: ' + (err && err.message ? err.message : err));
@@ -971,34 +1950,20 @@ const MttPlanFeasibility = (() => {
       await ensureExcelJS();
       const wb = new ExcelJS.Workbook();
       wb.creator = 'Mainline Travel Time Analyzer';
-      const ws = wb.addWorksheet('Plan TT by Route', {
-        views: [{ state: 'frozen', ySplit: 2 }]
+      const used = new Set();
+      const base = lastRows || [];
+      writeSummarySheet(wb, base, used);
+      writePlanSheet(wb, 'All selected', lastPlanAgg, used);
+      const byTr = {};
+      lastPlanAgg.forEach(function (r) {
+        const k = r.trucker || '(blank)';
+        if (!byTr[k]) byTr[k] = [];
+        byTr[k].push(r);
       });
-      ws.mergeCells(1, 1, 1, 11);
-      const title = ws.getCell(1, 1);
-      title.value = 'Plan Feasibility · Plan travel time by route';
-      title.font = { bold: true, size: 13, color: { argb: 'FFFFFFFF' } };
-      title.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFC00000' } };
-      title.alignment = { horizontal: 'center', vertical: 'middle' };
-      ws.getRow(1).height = 24;
-
-      const headers = ['#', 'Route', 'Region', 'Trip type', 'Scope', 'Trips',
-        'Min Plan TT', 'Mode Plan TT', 'Max Plan TT', 'Avg Plan TT', 'Distinct plans'];
-      const hr = ws.addRow(headers);
-      styleHeaderRow(hr);
-
-      lastPlanAgg.forEach(function (r, i) {
-        const row = ws.addRow([
-          i + 1, r.route, r.region, tripTypeLabel(r.tripType), r.type, r.trips,
-          r.minPlan, r.modePlan, r.maxPlan, r.avgPlan, r.distinctPlans
-        ]);
-        styleDataRow(row, i % 2 === 1);
-        [7, 8, 9, 10].forEach(function (c) { row.getCell(c).numFmt = '0.00'; });
+      Object.keys(byTr).sort(function (a, b) { return a.localeCompare(b); }).forEach(function (n) {
+        writePlanSheet(wb, n, byTr[n], used);
       });
-      [6, 14, 12, 12, 10, 8, 12, 12, 12, 12, 12].forEach(function (w, i) {
-        ws.getColumn(i + 1).width = w;
-      });
-      await downloadWorkbook(wb, 'Plan_Travel_Time_By_Route.xlsx');
+      await downloadWorkbook(wb, 'Plan_TT_by_Trucker.xlsx');
     } catch (err) {
       console.error(err);
       alert('Export failed: ' + (err && err.message ? err.message : err));
