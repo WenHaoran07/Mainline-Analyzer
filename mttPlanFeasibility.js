@@ -1410,7 +1410,7 @@ const MttPlanFeasibility = (() => {
             '<div class="pf-tc-cell"><span>vs plan</span><strong class="' + diffCls(s.avgDiff) + '">' + fmtHmsSigned(s.avgDiff) + '</strong></div>' +
             '<div class="pf-tc-cell"><span>Slower than plan</span><strong>' + fmtPct(s.pctOver) + '</strong></div>' +
           '</div>' +
-          '<div class="pf-tc-foot">Scoped to current filters · scope / period / trip type / on-time</div>' +
+          //'<div class="pf-tc-foot">Scoped to current filters · scope / period / trip type / on-time</div>' +
         '</div>'
       );
     }).join('');
