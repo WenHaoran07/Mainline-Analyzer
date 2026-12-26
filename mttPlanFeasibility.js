@@ -812,7 +812,8 @@ const MttPlanFeasibility = (() => {
       avgPlan: avgP,
       avgDiff: avgA - avgP,
       pctOver: trips ? over / trips : 0,
-      lateRate: trips ? late / trips : 0
+      lateRate: trips ? late / trips : 0,
+      ttRate: trips ? onTime / trips : 0  // travel time achievement rate
     };
   }
 
@@ -922,11 +923,12 @@ const MttPlanFeasibility = (() => {
 
     const kpis = document.getElementById('pfTdKpis');
     if (kpis) {
+      const rateCls = s.ttRate >= 0.88 ? 'ok' : (s.ttRate >= 0.75 ? 'mid' : 'bad');
       kpis.innerHTML =
         '<div class="pf-td-kpi"><span>Total trips</span><strong>' + s.trips.toLocaleString() + '</strong></div>' +
         '<div class="pf-td-kpi ok"><span>On time</span><strong>' + s.onTime.toLocaleString() + '</strong></div>' +
         '<div class="pf-td-kpi bad"><span>Late</span><strong>' + s.late.toLocaleString() + '</strong></div>' +
-        '<div class="pf-td-kpi mid"><span>Late rate</span><strong>' + fmtPct(s.lateRate) + '</strong></div>' +
+        '<div class="pf-td-kpi ' + rateCls + '"><span>Travel time rate</span><strong>' + fmtPct(s.ttRate) + '</strong></div>' +
         '<div class="pf-td-kpi"><span>Routes</span><strong>' + s.routes.toLocaleString() + '</strong></div>' +
         '<div class="pf-td-kpi"><span>vs plan</span><strong class="' + diffCls(s.avgDiff) + '">' + fmtHmsSigned(s.avgDiff) + '</strong></div>';
     }
@@ -953,7 +955,7 @@ const MttPlanFeasibility = (() => {
             '<td>' + r.trips + '</td>' +
             '<td class="pos">' + r.onTime + '</td>' +
             '<td class="neg">' + r.late + '</td>' +
-            '<td>' + fmtPct(r.lateRate) + '</td>' +
+            '<td>' + fmtPct(r.trips ? r.onTime / r.trips : 0) + '</td>' +
             '<td>' + fmtHms(r.avgPlan) + '</td>' +
             '<td>' + fmtHms(r.avgActual) + '</td>' +
             '<td class="' + diffCls(r.avgDiff) + '">' + fmtHmsSigned(r.avgDiff) + '</td>' +
@@ -1010,7 +1012,7 @@ const MttPlanFeasibility = (() => {
               yAxisID: 'y'
             },
             {
-              label: 'On-time rate',
+              label: 'Travel time rate',
               data: daily.map(function (d) { return d.rate; }),
               borderColor: '#FF8F00',
               borderDash: [5, 4],
@@ -1088,7 +1090,7 @@ const MttPlanFeasibility = (() => {
             },
             {
               type: 'line',
-              label: 'On-time rate',
+              label: 'Travel time rate',
               data: weekly.map(function (d) { return d.rate; }),
               borderColor: '#FF8F00',
               backgroundColor: 'transparent',
@@ -1178,8 +1180,8 @@ const MttPlanFeasibility = (() => {
     }
     if (subEl) {
       subEl.textContent = isDaily
-        ? 'Trips, on time, late and on-time rate by day'
-        : 'Weekly volume, late count and on-time rate';
+        ? 'Trips, on time, late and travel time rate by day'
+        : 'Weekly volume, late count and travel time rate';
     }
 
     if (chartTdExpand) try { chartTdExpand.destroy(); } catch (e) {}
@@ -1228,7 +1230,7 @@ const MttPlanFeasibility = (() => {
               yAxisID: 'y'
             },
             {
-              label: 'On-time rate',
+              label: 'Travel time rate',
               data: data.map(function (d) { return d.rate; }),
               borderColor: '#FF8F00',
               borderDash: [5, 4],
@@ -1305,7 +1307,7 @@ const MttPlanFeasibility = (() => {
             },
             {
               type: 'line',
-              label: 'On-time rate',
+              label: 'Travel time rate',
               data: data.map(function (d) { return d.rate; }),
               borderColor: '#FF8F00',
               backgroundColor: 'transparent',
@@ -1389,13 +1391,13 @@ const MttPlanFeasibility = (() => {
     const cards = names.map(function (name) {
       const rows = baseRows.filter(r => (String(r.trucker || '').trim() || '(blank)') === name);
       const s = summarizeTrucker(name, rows);
-      const lateTone = s.lateRate >= 0.25 ? 'pf-tc-tone-bad' : (s.lateRate >= 0.12 ? 'pf-tc-tone-mid' : 'pf-tc-tone-ok');
+      const rateTone = s.ttRate >= 0.88 ? 'pf-tc-tone-ok' : (s.ttRate >= 0.75 ? 'pf-tc-tone-mid' : 'pf-tc-tone-bad');
       return (
-        '<div class="pf-trucker-card ' + lateTone + '" data-trucker="' + escapeHtml(s.trucker).replace(/"/g, '&quot;') + '" role="button" tabindex="0" title="Click to open trucker detail">' +
+        '<div class="pf-trucker-card ' + rateTone + '" data-trucker="' + escapeHtml(s.trucker).replace(/"/g, '&quot;') + '" role="button" tabindex="0" title="Click to open trucker detail">' +
           '<div class="pf-tc-head">' +
             '<div class="pf-tc-avatar">🚛</div>' +
             '<div class="pf-tc-name">' + escapeHtml(s.trucker) + '</div>' +
-            '<div class="pf-tc-late-pill">Late rate <strong>' + fmtPct(s.lateRate) + '</strong></div>' +
+            '<div class="pf-tc-late-pill">Travel time rate <strong>' + fmtPct(s.ttRate) + '</strong></div>' +
             '<span class="pf-tc-click-hint">Click for routes & trends →</span>' +
           '</div>' +
           '<div class="pf-tc-grid">' +
@@ -1798,7 +1800,7 @@ const MttPlanFeasibility = (() => {
     title.font = { bold: true, size: 13, color: { argb: 'FFFFFFFF' } };
     title.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFC00000' } };
     title.alignment = { horizontal: 'center', vertical: 'middle' };
-    const headers = ['Trucker', 'Trips', 'Routes', 'On Time', 'Late', 'Late rate',
+    const headers = ['Trucker', 'Trips', 'Routes', 'On Time', 'Late', 'Travel time rate',
       'Avg Plan', 'Avg Actual', 'vs Plan', 'Slower than plan'];
     const hr = ws.addRow(headers);
     styleHeaderRow(hr);
@@ -1809,7 +1811,7 @@ const MttPlanFeasibility = (() => {
       const rows = baseRows.filter(r => (String(r.trucker || '').trim() || '(blank)') === n);
       const s = summarizeTrucker(n, rows);
       const row = ws.addRow([
-        s.trucker, s.trips, s.routes, s.onTime, s.late, s.lateRate,
+        s.trucker, s.trips, s.routes, s.onTime, s.late, s.ttRate,
         s.avgPlan, s.avgActual, s.avgDiff, s.pctOver
       ]);
       styleDataRow(row, i % 2 === 1);
@@ -1844,10 +1846,10 @@ const MttPlanFeasibility = (() => {
     // KPI block
     ws.addRow(['Trucker summary']);
     ws.getRow(2).font = { bold: true, color: { argb: 'FFB71C1C' } };
-    const kpiHeader = ws.addRow(['Trucker', 'Total trips', 'On time', 'Late', 'Late rate', 'Routes', 'Avg plan (hrs)', 'Avg actual (hrs)', 'vs plan (hrs)', 'Slower than plan']);
+    const kpiHeader = ws.addRow(['Trucker', 'Total trips', 'On time', 'Late', 'Travel time rate', 'Routes', 'Avg plan (hrs)', 'Avg actual (hrs)', 'vs plan (hrs)', 'Slower than plan']);
     styleHeaderRow(kpiHeader);
     const kpiRow = ws.addRow([
-      s.trucker, s.trips, s.onTime, s.late, s.lateRate, s.routes, s.avgPlan, s.avgActual, s.avgDiff, s.pctOver
+      s.trucker, s.trips, s.onTime, s.late, s.ttRate, s.routes, s.avgPlan, s.avgActual, s.avgDiff, s.pctOver
     ]);
     styleDataRow(kpiRow, false);
     kpiRow.getCell(5).numFmt = '0.0%';
@@ -1859,12 +1861,12 @@ const MttPlanFeasibility = (() => {
     ws.addRow([]);
     ws.addRow(['Routes run by trucker']);
     ws.lastRow.font = { bold: true, color: { argb: 'FFB71C1C' } };
-    const rh = ws.addRow(['#', 'Route', 'Region', 'Trip type', 'Trips', 'On Time', 'Late', 'Late rate', 'Avg Plan', 'Avg Actual', 'vs Plan', 'Status']);
+    const rh = ws.addRow(['#', 'Route', 'Region', 'Trip type', 'Trips', 'On Time', 'Late', 'Travel time rate', 'Avg Plan', 'Avg Actual', 'vs Plan', 'Status']);
     styleHeaderRow(rh);
     (routeAgg || []).forEach(function (r, i) {
       const row = ws.addRow([
         i + 1, r.route, r.region, tripTypeLabel(r.tripType), r.trips, r.onTime, r.late,
-        r.lateRate, r.avgPlan, r.avgActual, r.avgDiff, statusOfRouteRow(r)
+        (r.trips ? r.onTime / r.trips : 0), r.avgPlan, r.avgActual, r.avgDiff, statusOfRouteRow(r)
       ]);
       styleDataRow(row, i % 2 === 1);
       row.getCell(8).numFmt = '0.0%';
@@ -1876,7 +1878,7 @@ const MttPlanFeasibility = (() => {
     ws.addRow([]);
     ws.addRow(['Daily trend']);
     ws.lastRow.font = { bold: true, color: { argb: 'FFB71C1C' } };
-    const dh = ws.addRow(['Date', 'Trips', 'On time', 'Late', 'On-time rate']);
+    const dh = ws.addRow(['Date', 'Trips', 'On time', 'Late', 'Travel time rate']);
     styleHeaderRow(dh);
     daily.forEach(function (d, i) {
       const row = ws.addRow([d.dateKey, d.trips, d.onTime, d.late, d.rate]);
@@ -1887,7 +1889,7 @@ const MttPlanFeasibility = (() => {
     ws.addRow([]);
     ws.addRow(['Weekly trend']);
     ws.lastRow.font = { bold: true, color: { argb: 'FFB71C1C' } };
-    const wh = ws.addRow(['Week', 'Trips', 'On time', 'Late', 'On-time rate']);
+    const wh = ws.addRow(['Week', 'Trips', 'On time', 'Late', 'Travel time rate']);
     styleHeaderRow(wh);
     weekly.forEach(function (d, i) {
       const row = ws.addRow([d.week, d.trips, d.onTime, d.late, d.rate]);
