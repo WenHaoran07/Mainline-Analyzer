@@ -18,7 +18,9 @@ const MttPlanAbnormality = (() => {
   let legType = 'ALL'; // ALL | DIRECT | MULTIDROP
   let regionFilter = 'ALL';
   let searchRoute = '';
+  let selectedTruckers = null; // null = all, Set = filter
   let selectedRoute = null;
+  let sortMode = 'abn-desc';
   let chartPlan = null;
   let lastAgg = [];
 
@@ -106,14 +108,71 @@ const MttPlanAbnormality = (() => {
       rows = rows.filter(r => monthKey(r.dateKey) === selectedMonth);
     }
 
+    if (selectedTruckers && selectedTruckers.size) {
+      rows = rows.filter(r => selectedTruckers.has(String(r.trucker || '').trim() || '(blank)'));
+    }
+
     const q = String(searchRoute || '').trim().toLowerCase();
     if (q) {
       rows = rows.filter(r =>
         String(r.route || '').toLowerCase().includes(q) ||
-        String(r.region || '').toLowerCase().includes(q)
+        String(r.region || '').toLowerCase().includes(q) ||
+        String(r.trucker || '').toLowerCase().includes(q)
       );
     }
     return rows;
+  }
+
+  function listTruckers(rows) {
+    return [...new Set((rows || []).map(r => String(r.trucker || '').trim() || '(blank)'))]
+      .filter(Boolean)
+      .sort(function (a, b) { return a.localeCompare(b); });
+  }
+
+  function getSelectedTruckerSet() {
+    const list = document.getElementById('paTruckerList');
+    if (!list) return null;
+    const boxes = [...list.querySelectorAll('input[type=checkbox]')];
+    if (!boxes.length) return null;
+    const checked = boxes.filter(b => b.checked).map(b => b.value);
+    if (!checked.length || checked.length === boxes.length) return null;
+    return new Set(checked);
+  }
+
+  function updateTruckerToggleLabel() {
+    const toggle = document.getElementById('paTruckerToggle');
+    const list = document.getElementById('paTruckerList');
+    if (!toggle || !list) return;
+    const boxes = [...list.querySelectorAll('input[type=checkbox]')];
+    const n = boxes.filter(b => b.checked).length;
+    const total = boxes.length;
+    if (!total || n === total) toggle.textContent = 'All truckers ▾';
+    else if (n === 0) toggle.textContent = 'None selected ▾';
+    else if (n === 1) toggle.textContent = (boxes.find(b => b.checked).value) + ' ▾';
+    else toggle.textContent = n + ' truckers selected ▾';
+  }
+
+  function fillTruckerList() {
+    const list = document.getElementById('paTruckerList');
+    if (!list) return;
+    const names = listTruckers(getAllRows());
+    const prev = getSelectedTruckerSet();
+    list.innerHTML = names.map(function (n) {
+      const checked = !prev || prev.has(n) ? ' checked' : '';
+      return '<label class="wm-dd-item"><input type="checkbox" value="' +
+        String(n).replace(/"/g, '&quot;') + '"' + checked + '> ' +
+        String(n).replace(/</g, '&lt;') + '</label>';
+    }).join('');
+    if (!prev) {
+      list.querySelectorAll('input[type=checkbox]').forEach(c => { c.checked = true; });
+    }
+    list.querySelectorAll('input[type=checkbox]').forEach(c => {
+      c.addEventListener('change', function () {
+        selectedTruckers = getSelectedTruckerSet();
+        updateTruckerToggleLabel();
+      });
+    });
+    updateTruckerToggleLabel();
   }
 
   /** Typical plan TT for a list of plan values (median) */
@@ -161,18 +220,21 @@ const MttPlanAbnormality = (() => {
     const hist = new Map();
     allRows.forEach(r => {
       const route = (r.route || '(blank)').trim() || '(blank)';
+      const trucker = String(r.trucker || '').trim() || '(blank)';
+      const key = route + '\t' + trucker;
       const plan = Number(r.planTT);
       if (!plan || plan <= 0) return;
-      if (!hist.has(route)) {
-        hist.set(route, {
+      if (!hist.has(key)) {
+        hist.set(key, {
           route,
+          trucker,
           region: r.region || '(blank)',
           type: r.routeType || 'OTHER',
           byDate: new Map(),
           schedTimes: []
         });
       }
-      const e = hist.get(route);
+      const e = hist.get(key);
       if (e.region === '(blank)' && r.region) e.region = r.region;
       if (!e.byDate.has(r.dateKey)) e.byDate.set(r.dateKey, []);
       e.byDate.get(r.dateKey).push(plan);
@@ -180,20 +242,23 @@ const MttPlanAbnormality = (() => {
       if (st) e.schedTimes.push(st);
     });
 
-    // Filtered trips per route (for which dates we report)
+    // Filtered trips per route+trucker (for which dates we report)
     const filtDates = new Map();
     filtered.forEach(r => {
       const route = (r.route || '(blank)').trim() || '(blank)';
+      const trucker = String(r.trucker || '').trim() || '(blank)';
+      const key = route + '\t' + trucker;
       const plan = Number(r.planTT);
       if (!plan || plan <= 0) return;
-      if (!filtDates.has(route)) filtDates.set(route, new Map());
-      const by = filtDates.get(route);
+      if (!filtDates.has(key)) filtDates.set(key, new Map());
+      const by = filtDates.get(key);
       if (!by.has(r.dateKey)) by.set(r.dateKey, []);
       by.get(r.dateKey).push(plan);
     });
 
     const out = [];
-    hist.forEach((e, route) => {
+    hist.forEach((e, key) => {
+      const route = e.route;
       const dailyPlans = [];
       const series = [];
       [...e.byDate.keys()].sort().forEach(dk => {
@@ -211,7 +276,7 @@ const MttPlanAbnormality = (() => {
       if (baseline == null) return;
 
       const distinctPlans = [...new Set(dailyPlans.map(v => Math.round(v * 10) / 10))];
-      const filtBy = filtDates.get(route) || new Map();
+      const filtBy = filtDates.get(key) || new Map();
       const abnormals = [];
       series.forEach(pt => {
         // Only list abnormalities that fall inside the current filter window
@@ -252,6 +317,7 @@ const MttPlanAbnormality = (() => {
 
       out.push({
         route,
+        trucker: e.trucker || '(blank)',
         region: e.region,
         type: e.type,
         baseline,
@@ -362,6 +428,26 @@ const MttPlanAbnormality = (() => {
         : '');
   }
 
+  function sortAgg(list) {
+    const arr = (list || []).slice();
+    switch (sortMode) {
+      case 'route-asc':
+        arr.sort((a, b) => String(a.route || '').localeCompare(String(b.route || '')) || String(a.trucker || '').localeCompare(String(b.trucker || '')));
+        break;
+      case 'trucker-asc':
+        arr.sort((a, b) => String(a.trucker || '').localeCompare(String(b.trucker || '')) || String(a.route || '').localeCompare(String(b.route || '')));
+        break;
+      case 'days-desc':
+        arr.sort((a, b) => (b.dateCount || 0) - (a.dateCount || 0) || (b.abnormalCount || 0) - (a.abnormalCount || 0));
+        break;
+      case 'abn-desc':
+      default:
+        arr.sort((a, b) => (b.abnormalCount || 0) - (a.abnormalCount || 0) || String(a.route || '').localeCompare(String(b.route || '')));
+        break;
+    }
+    return arr;
+  }
+
   function renderTable(agg) {
     const body = document.getElementById('paTableBody');
     const count = document.getElementById('paTableCount');
@@ -370,7 +456,7 @@ const MttPlanAbnormality = (() => {
     if (count) count.textContent = show.length + ' route(s) with plan changes';
 
     if (!show.length) {
-      body.innerHTML = '<tr><td colspan="11">No plan travel-time abnormalities found for the current filters.</td></tr>';
+      body.innerHTML = '<tr><td colspan="12">No plan travel-time abnormalities found for the current filters.</td></tr>';
       return;
     }
 
@@ -381,6 +467,7 @@ const MttPlanAbnormality = (() => {
       return '<tr class="pa-route-row' + sel + '" data-pa-route="' + escapeHtml(r.route) + '" title="Click to chart this route">' +
         '<td>' + (i + 1) + '</td>' +
         '<td><strong>' + escapeHtml(r.route) + '</strong></td>' +
+        '<td>' + escapeHtml(r.trucker || '(blank)') + '</td>' +
         '<td>' + escapeHtml(r.region) + '</td>' +
         '<td><span class="pf-type-pill">' + escapeHtml(r.type) + '</span></td>' +
         '<td class="pf-time-cell">' + (r.scheduleDepart ? escapeHtml(r.scheduleDepart) : '—') + '</td>' +
@@ -643,6 +730,8 @@ const MttPlanAbnormality = (() => {
   }
 
   function run() {
+    selectedTruckers = getSelectedTruckerSet();
+    updateTruckerToggleLabel();
     const all = getAllRows();
     if (!all.length) {
       const body = document.getElementById('paTableBody');
@@ -659,8 +748,12 @@ const MttPlanAbnormality = (() => {
       histRows = histRows.filter(r => String(r.region || '').trim() === regionFilter);
     }
     histRows = histRows.filter(matchesLegType);
+    // Same trucker filter as filtered rows — otherwise baseline/history ignores selection
+    if (selectedTruckers && selectedTruckers.size) {
+      histRows = histRows.filter(r => selectedTruckers.has(String(r.trucker || '').trim() || '(blank)'));
+    }
 
-    lastAgg = analyze(histRows, filtered);
+    lastAgg = sortAgg(analyze(histRows, filtered));
     fillRegionSelect(getAllRows());
     fillRouteSelect(lastAgg);
     renderMetrics(lastAgg);
@@ -676,9 +769,13 @@ const MttPlanAbnormality = (() => {
       const legLabel = legType === 'DIRECT' ? 'Direct (2-leg)'
         : (legType === 'MULTIDROP' ? 'Two drops / Backload (3+)' : 'All trip types');
       const regLabel = regionFilter && regionFilter !== 'ALL' ? regionFilter : 'All regions';
+      const trLabel = (selectedTruckers && selectedTruckers.size)
+        ? (selectedTruckers.size === 1 ? [...selectedTruckers][0] : (selectedTruckers.size + ' truckers'))
+        : 'All truckers';
       info.innerHTML = 'Scope <span class="badge">' + scope +
         '</span> · Trip type <span class="badge">' + legLabel +
         '</span> · Region <span class="badge">' + escapeHtml(regLabel) +
+        '</span> · Trucker <span class="badge">' + escapeHtml(trLabel) +
         '</span> · Period <span class="badge">' + periodLabel +
         '</span> · Flag if plan differs by ≥' + ABS_MIN_DIFF + ' min or ≥' +
         Math.round(REL_MIN_DIFF * 100) + '% from the route’s median plan';
@@ -696,6 +793,8 @@ const MttPlanAbnormality = (() => {
   }
 
   function onDataReady() {
+    selectedTruckers = null;
+    fillTruckerList();
     const all = getAllRows();
     if (!all.length) return;
     populatePeriodSelectors(all);
@@ -782,12 +881,68 @@ const MttPlanAbnormality = (() => {
       });
     }
 
+
+    // Multi-select trucker dropdown
+    fillTruckerList();
+    const paToggle = document.getElementById('paTruckerToggle');
+    const paPanel = document.getElementById('paTruckerPanel');
+    if (paToggle && paPanel) {
+      paToggle.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        const open = paPanel.classList.contains('hidden');
+        document.querySelectorAll('.wm-dd-panel').forEach(function (p) {
+          if (p !== paPanel) p.classList.add('hidden');
+        });
+        paPanel.classList.toggle('hidden', !open);
+      });
+    }
+    const paAll = document.getElementById('paTruckerAll');
+    if (paAll) {
+      paAll.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        document.querySelectorAll('#paTruckerList input[type=checkbox]').forEach(function (c) { c.checked = true; });
+        selectedTruckers = null;
+        updateTruckerToggleLabel();
+      });
+    }
+    const paNone = document.getElementById('paTruckerNone');
+    if (paNone) {
+      paNone.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        document.querySelectorAll('#paTruckerList input[type=checkbox]').forEach(function (c) { c.checked = false; });
+        selectedTruckers = new Set();
+        updateTruckerToggleLabel();
+      });
+    }
+    if (!window.__mttWmDdCloser) {
+      window.__mttWmDdCloser = true;
+      document.addEventListener('click', function (e) {
+        if (e.target.closest && e.target.closest('.wm-dd')) return;
+        document.querySelectorAll('.wm-dd-panel').forEach(function (p) {
+          p.classList.add('hidden');
+        });
+      });
+    }
+
+    const paSort = document.getElementById('paSort');
+    if (paSort) {
+      paSort.addEventListener('change', function () {
+        sortMode = paSort.value || 'abn-desc';
+        run();
+      });
+    }
+
     const btnRun = document.getElementById('btnPaRun');
     if (btnRun) btnRun.addEventListener('click', run);
 
     const clear = document.getElementById('paClear');
     if (clear) {
       clear.addEventListener('click', () => {
+        selectedTruckers = null;
+        fillTruckerList();
         searchRoute = '';
         scope = 'ALL';
         legType = 'ALL';
