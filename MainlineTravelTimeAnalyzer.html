@@ -59,7 +59,7 @@
         <button type="button" class="mtt-main-tab mtt-tab-pa" id="tabMttPlanAbn">📉 Plan TT Abnormalities</button>
         <button type="button" class="mtt-main-tab mtt-tab-tsd" id="tabMttTruckSize">🚛 Truck Size Dispatch</button>
         <button type="button" class="mtt-main-tab mtt-tab-rx" id="tabMttRouteEx">🔍 Explorer</button>
-     <!--  <button type="button" class="mtt-main-tab mtt-tab-yc" id="tabMttYunyiCj">📊 Yunyi &amp; CJ</button>--> 
+       <!-- <button type="button" class="mtt-main-tab mtt-tab-yc" id="tabMttYunyiCj">📊 Yunyi &amp; CJ</button>-->
       </div>
 
       <div id="mttDayPanel">
@@ -739,6 +739,17 @@
                 <option value="BACKLOAD">Backload</option>
               </select>
             </div>
+            <div class="wm-dd" id="pfTruckerDd">
+              <label class="pe-label">Trucker</label>
+              <button type="button" class="wm-dd-toggle" id="pfTruckerToggle">All truckers ▾</button>
+              <div class="wm-dd-panel hidden" id="pfTruckerPanel">
+                <div class="wm-dd-actions">
+                  <button type="button" class="wm-mini-btn" id="pfTruckerAll">Select all</button>
+                  <button type="button" class="wm-mini-btn" id="pfTruckerNone">Clear</button>
+                </div>
+                <div class="wm-dd-list" id="pfTruckerList"></div>
+              </div>
+            </div>
             <div>
               <label class="pe-label">Search route / region</label>
               <input type="search" id="pfSearchRoute" class="pf-search" placeholder="e.g. 490-540" autocomplete="off">
@@ -752,6 +763,7 @@
                 <option value="trips-desc">Most trips</option>
                 <option value="overrun-asc">Most under plan first</option>
                 <option value="route-asc">Route A–Z</option>
+                <option value="trucker-asc">Trucker A–Z</option>
               </select>
             </div>
             <button type="button" id="btnPfRun" class="wm-run-btn">Apply</button>
@@ -760,6 +772,68 @@
 
           <div class="date-info" id="pfInfo">Upload a Mainline workbook to analyze plan feasibility.</div>
           <div class="pf-metric-grid" id="pfMetrics"></div>
+          <div id="pfTruckerSummary" class="pf-trucker-summary hidden"></div>
+          <div id="pfTruckerDetail" class="pf-trucker-detail hidden">
+            <div class="pf-td-bar">
+              <div class="pf-td-bar-left">
+                <button type="button" id="pfTdClose" class="wm-mini-btn">← Back</button>
+                <div class="pf-td-title">
+                  <span class="pf-td-avatar">🚛</span>
+                  <div>
+                    <div class="pf-td-name" id="pfTdName">—</div>
+                    <div class="pf-td-sub" id="pfTdSub">Trucker drill-down</div>
+                  </div>
+                </div>
+              </div>
+              <div class="pf-td-kpis" id="pfTdKpis"></div>
+            </div>
+            <div class="pf-td-charts">
+              <div class="pf-td-chart-card">
+                <div class="pf-td-chart-head">
+                  <h3>Daily trend <span class="pf-td-hint">trips · on time · late</span></h3>
+                  <button type="button" class="pf-td-expand-btn" id="pfTdExpandDaily" title="Expand chart">⛶ Expand</button>
+                </div>
+                <div class="chart-wrap pf-td-chart"><canvas id="pfTdDailyChart"></canvas></div>
+              </div>
+              <div class="pf-td-chart-card">
+                <div class="pf-td-chart-head">
+                  <h3>Weekly trend <span class="pf-td-hint">rate & volume</span></h3>
+                  <button type="button" class="pf-td-expand-btn" id="pfTdExpandWeekly" title="Expand chart">⛶ Expand</button>
+                </div>
+                <div class="chart-wrap pf-td-chart"><canvas id="pfTdWeeklyChart"></canvas></div>
+              </div>
+            </div>
+            <div class="pf-td-table-wrap">
+              <div class="pf-table-head">
+                <div>
+                  <h3 style="margin:0;">Routes run by this trucker</h3>
+                  <p class="section-note" style="margin:4px 0 0;">Per-route performance under current filters</p>
+                </div>
+                <span id="pfTdRouteCount" class="pf-count-pill">0 routes</span>
+              </div>
+              <div class="table-scroll pf-table-scroll">
+                <table class="pf-table">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Route</th>
+                      <th>Region</th>
+                      <th>Trip type</th>
+                      <th>Trips</th>
+                      <th>On Time</th>
+                      <th>Late</th>
+                      <th>Late rate</th>
+                      <th>Avg Plan</th>
+                      <th>Avg Actual</th>
+                      <th>vs Plan</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="pfTdRouteBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
           <div id="pfInsight"></div>
           <div id="pfTopProblems"></div>
         </div>
@@ -821,6 +895,7 @@
                 <tr>
                   <th>#</th>
                   <th>Route</th>
+                  <th>Trucker</th>
                   <th>Region</th>
                   <th>Trip type</th>
                   <th>Scope</th>
@@ -836,6 +911,22 @@
             </table>
           </div>
         </div>
+      
+        <div id="pfChartExpandOverlay" class="pf-chart-expand-overlay hidden" aria-hidden="true">
+          <div class="pf-chart-expand-panel" role="dialog" aria-modal="true">
+            <div class="pf-chart-expand-bar">
+              <div>
+                <h2 id="pfChartExpandTitle">Chart</h2>
+                <p class="section-note" id="pfChartExpandSub"></p>
+              </div>
+              <button type="button" class="pf-chart-expand-close" id="pfChartExpandClose" title="Close (Esc)">✕</button>
+            </div>
+            <div class="pf-chart-expand-body">
+              <canvas id="pfChartExpandCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+
       </div><!-- /#mttPlanPanel -->
 
       <div id="mttPlanAbnPanel" class="hidden">
@@ -888,6 +979,17 @@
                 <option value="ALL">All regions</option>
               </select>
             </div>
+            <div class="wm-dd" id="paTruckerDd">
+              <label class="pe-label">Trucker</label>
+              <button type="button" class="wm-dd-toggle" id="paTruckerToggle">All truckers ▾</button>
+              <div class="wm-dd-panel hidden" id="paTruckerPanel">
+                <div class="wm-dd-actions">
+                  <button type="button" class="wm-mini-btn" id="paTruckerAll">Select all</button>
+                  <button type="button" class="wm-mini-btn" id="paTruckerNone">Clear</button>
+                </div>
+                <div class="wm-dd-list" id="paTruckerList"></div>
+              </div>
+            </div>
             <div>
               <label class="pe-label">Search route / region</label>
               <input type="search" id="paSearchRoute" class="pf-search" placeholder="e.g. 490-540" autocomplete="off">
@@ -896,6 +998,15 @@
               <label class="pe-label">Chart route</label>
               <select id="paRouteSelect">
                 <option value="">— Select route —</option>
+              </select>
+            </div>
+            <div>
+              <label class="pe-label">Sort by</label>
+              <select id="paSort">
+                <option value="abn-desc">Most abnormal first</option>
+                <option value="route-asc">Route A–Z</option>
+                <option value="trucker-asc">Trucker A–Z</option>
+                <option value="days-desc">Most days</option>
               </select>
             </div>
             <button type="button" id="btnPaRun" class="wm-run-btn">Apply</button>
@@ -926,6 +1037,7 @@
                 <tr>
                   <th>#</th>
                   <th>Route</th>
+                  <th>Trucker</th>
                   <th>Region</th>
                   <th>Type</th>
                   <th>Sched. depart</th>
@@ -1435,9 +1547,9 @@
   <footer class="app-watermark">
    © 2026 <strong>Vince Adesa</strong> - Mainline Travel Time Analyzer
   </footer>
-<!--
 
-      <!-- ========== YUNYI & CJ SHARE ========== 
+
+      <!-- ========== YUNYI & CJ SHARE ========== -->
       <div id="mttYunyiCjPanel" class="hidden">
         <div class="card yc-hero-card">
           <div class="pf-hero-head">
@@ -1499,7 +1611,7 @@
         <div class="card">
           <div id="ycTable"></div>
         </div>
-      </div>-->
+      </div>
 
   <script src="mttUtils.js"></script>
   <script src="mttFileProcessor.js"></script>
