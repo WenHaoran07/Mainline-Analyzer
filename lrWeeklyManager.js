@@ -579,6 +579,8 @@ const LrWeeklyManager = (() => {
       if (dragPanel) dragPanel.classList.add('hidden');
       if (missPanel) missPanel.classList.add('hidden');
       if (summaryPanel) summaryPanel.classList.add('hidden');
+      const annualPanel = document.getElementById('lrAnnualPanel');
+      if (annualPanel) annualPanel.classList.add('hidden');
       if (weekPanel) weekPanel.classList.remove('hidden');
       document.querySelectorAll('.lr-main-tab').forEach(function (b) { b.classList.remove('active'); });
       const btnWeek = document.getElementById('tabLrWeek');
@@ -591,6 +593,8 @@ const LrWeeklyManager = (() => {
       if (dragPanel) dragPanel.classList.add('hidden');
       if (missPanel) missPanel.classList.add('hidden');
       if (summaryPanel) summaryPanel.classList.add('hidden');
+      const annualPanel = document.getElementById('lrAnnualPanel');
+      if (annualPanel) annualPanel.classList.add('hidden');
       if (dayPanel) dayPanel.classList.remove('hidden');
       document.querySelectorAll('.lr-main-tab').forEach(function (b) { b.classList.remove('active'); });
       const btnDay = document.getElementById('tabLrDay');
