@@ -800,7 +800,7 @@ const LrSummaryManager = (() => {
 
   /* ---- Expand + sleigh path animation (like Mainline Travel Time) ---- */
   const SM_THRESH = {
-    avg: 10500,      // avg loading qty
+    avg: 10000,      // avg loading qty
     qty: 1000000,    // total loading qty
     trips: 100       // trips
   };
@@ -1126,7 +1126,7 @@ const LrSummaryManager = (() => {
       showCrash(x, y, rate);
       const holdStart = performance.now();
       // Hold long enough for full crash GIF, then fade, then continue
-      const GIF_DURATION_MS = 4100;
+      const GIF_DURATION_MS = 3200;
       function hold(ts) {
         if (!planeAnim.running) return;
         const ht = ts - holdStart;
@@ -1262,7 +1262,7 @@ const LrSummaryManager = (() => {
 
   function switchToTab() {
     closeSmFocus();
-    ['lrDayPanel', 'lrWeeklyPanel', 'lrRoutePanel', 'lrTopDragPanel', 'lrMissTargetPanel'].forEach(function (id) {
+    ['lrDayPanel', 'lrWeeklyPanel', 'lrRoutePanel', 'lrTopDragPanel', 'lrMissTargetPanel', 'lrAnnualPanel'].forEach(function (id) {
       const el = document.getElementById(id);
       if (el) el.classList.add('hidden');
     });
