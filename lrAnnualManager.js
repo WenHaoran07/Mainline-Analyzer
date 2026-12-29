@@ -535,35 +535,434 @@ const LrAnnualManager = (() => {
     }
   }
 
-  function exportCsv(monthly, year) {
-    if (!monthly.length) {
-      alert('No monthly data to export.');
-      return;
-    }
-    const lines = ['Year,Month,Quarter,HitTarget,Trips,Packages,AvgLoadingQty,TotalLoadingQty,VsTarget'];
-    monthly.forEach(m => {
-      lines.push([
-        year,
-        m.month,
-        m.quarter,
-        m.hit ? 'HIT' : 'MISS',
-        m.trips,
-        Math.round(m.pkgs),
-        Math.round(m.avgLt),
-        Math.round(m.totalLt),
-        Math.round(m.avgLt - TARGET_AVG)
-      ].join(','));
+  function loadScript(src) {
+    return new Promise(function (resolve, reject) {
+      const s = document.createElement('script');
+      s.src = src;
+      s.onload = resolve;
+      s.onerror = reject;
+      document.head.appendChild(s);
     });
-    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'SLU_LoadingRate_Annual_' + (year || 'export') + '.csv';
-    a.click();
-    URL.revokeObjectURL(url);
   }
 
-  function run() {
+  async function ensureExcelJS() {
+    if (typeof ExcelJS !== 'undefined') return;
+    await loadScript('https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js');
+  }
+
+  function xlsFill(argb) {
+    return { type: 'pattern', pattern: 'solid', fgColor: { argb: argb } };
+  }
+  function xlsFont(opts) {
+    return Object.assign({ name: 'Calibri', size: 10, color: { argb: 'FF212121' } }, opts || {});
+  }
+  function xlsBorder() {
+    const s = { style: 'thin', color: { argb: 'FFBDBDBD' } };
+    return { top: s, left: s, bottom: s, right: s };
+  }
+
+  function styleTitle(ws, row, colCount, text) {
+    ws.mergeCells(row, 1, row, colCount);
+    const cell = ws.getCell(row, 1);
+    cell.value = text;
+    cell.font = xlsFont({ bold: true, size: 14, color: { argb: 'FFFFFFFF' } });
+    cell.fill = xlsFill('FFC00000');
+    cell.alignment = { horizontal: 'center', vertical: 'middle' };
+    ws.getRow(row).height = 26;
+  }
+
+  function styleHeader(ws, row, values) {
+    values.forEach(function (v, i) {
+      const cell = ws.getCell(row, i + 1);
+      cell.value = v;
+      cell.font = xlsFont({ bold: true, size: 10, color: { argb: 'FFFFFFFF' } });
+      cell.fill = xlsFill('FFC00000');
+      cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+      cell.border = xlsBorder();
+    });
+    ws.getRow(row).height = 22;
+  }
+
+  function setNum(cell, n, fmt) {
+    if (n == null || isNaN(n)) {
+      cell.value = '—';
+      cell.alignment = { horizontal: 'center' };
+      return;
+    }
+    cell.value = Math.round(n);
+    cell.numFmt = fmt || '#,##0';
+    cell.alignment = { horizontal: 'right' };
+  }
+
+  function renderOffscreenChart(cfg) {
+    return new Promise(function (resolve) {
+      if (typeof Chart === 'undefined') { resolve(null); return; }
+      const canvas = document.createElement('canvas');
+      canvas.width = cfg.width || 920;
+      canvas.height = cfg.height || 360;
+      canvas.style.cssText = 'position:fixed;left:-9999px;top:0;';
+      document.body.appendChild(canvas);
+      const chart = new Chart(canvas.getContext('2d'), {
+        type: cfg.type || 'line',
+        data: cfg.data,
+        options: Object.assign({
+          responsive: false,
+          animation: false,
+          plugins: {
+            title: {
+              display: true,
+              text: cfg.title || '',
+              font: { size: 15, weight: 'bold' },
+              color: '#C00000'
+            },
+            legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } }
+          },
+          scales: cfg.scales || {}
+        }, cfg.options || {})
+      });
+      setTimeout(function () {
+        try {
+          const url = canvas.toDataURL('image/png');
+          chart.destroy();
+          document.body.removeChild(canvas);
+          resolve(url);
+        } catch (e) {
+          try { chart.destroy(); } catch (_) {}
+          try { document.body.removeChild(canvas); } catch (_) {}
+          resolve(null);
+        }
+      }, 120);
+    });
+  }
+
+  async function exportExcel() {
+    const rows = getRows();
+    const selA = document.getElementById('lrYearA');
+    const selB = document.getElementById('lrYearB');
+    const year = (selA && selA.value) || yearA;
+    const yB = (selB && selB.value) || yearB || '';
+    const monthly = buildMonthlySeries(rows, year);
+    if (!monthly.length) {
+      alert('No monthly data to export. Run Annual first.');
+      return;
+    }
+    const yoyMonthly = yB ? buildMonthlySeries(rows, yB) : [];
+    const quarters = buildQuarterSeries(monthly);
+    const entities = entityBreakdown(rows, year);
+    const topRoutes = topRoutesForYear(rows, year, 20);
+
+    const btn = document.getElementById('btnLrAnnualExport');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Exporting…';
+    }
+
+    try {
+      await ensureExcelJS();
+      const wb = new ExcelJS.Workbook();
+      wb.creator = 'SLU Loading Rate Analyzer';
+      wb.created = new Date();
+
+      const wsSum = wb.addWorksheet('Summary', { views: [{ showGridLines: false }] });
+      wsSum.columns = [{ width: 28 }, { width: 22 }, { width: 16 }, { width: 16 }, { width: 16 }];
+      styleTitle(wsSum, 1, 5, 'SLU Loading Rate — Annual Report ' + year);
+      wsSum.getCell(2, 1).value = 'Generated';
+      wsSum.getCell(2, 2).value = new Date().toLocaleString();
+      wsSum.getCell(3, 1).value = 'Target Avg LT';
+      wsSum.getCell(3, 2).value = TARGET_AVG;
+      wsSum.getCell(3, 2).numFmt = '#,##0';
+      if (yB) {
+        wsSum.getCell(4, 1).value = 'Compare year';
+        wsSum.getCell(4, 2).value = yB;
+      }
+      const files = (FileProcessor.getState().storedFileNames || []);
+      if (files.length) {
+        wsSum.getCell(5, 1).value = 'Source files';
+        wsSum.getCell(5, 2).value = files.join(', ');
+      }
+
+      const allTrips = monthly.reduce((s, m) => s + m.trips, 0);
+      const allPkgs = monthly.reduce((s, m) => s + m.pkgs, 0);
+      const allLt = monthly.reduce((s, m) => s + m.totalLt, 0);
+      const avgAll = allTrips ? allLt / allTrips : 0;
+      const hitN = monthly.filter(m => m.hit).length;
+      const best = monthly.reduce((a, b) => a.avgLt >= b.avgLt ? a : b);
+      const worst = monthly.reduce((a, b) => a.avgLt <= b.avgLt ? a : b);
+
+      styleHeader(wsSum, 7, ['KPI', 'Value', '', '', '']);
+      const kpis = [
+        ['Year', year],
+        ['Months in data', monthly.length],
+        ['Total trips', allTrips],
+        ['Total packages', Math.round(allPkgs)],
+        ['Total loading qty', Math.round(allLt)],
+        ['Average loading qty', Math.round(avgAll)],
+        ['Months hit target', hitN],
+        ['Months missed target', monthly.length - hitN],
+        ['Best month', best.label + ' (' + Math.round(best.avgLt).toLocaleString() + ')'],
+        ['Lowest month', worst.label + ' (' + Math.round(worst.avgLt).toLocaleString() + ')']
+      ];
+      kpis.forEach(function (row, i) {
+        const r = 8 + i;
+        wsSum.getCell(r, 1).value = row[0];
+        wsSum.getCell(r, 1).font = xlsFont({ bold: true });
+        wsSum.getCell(r, 1).border = xlsBorder();
+        const cell = wsSum.getCell(r, 2);
+        if (typeof row[1] === 'number') setNum(cell, row[1]);
+        else cell.value = row[1];
+        cell.border = xlsBorder();
+        if (i % 2 === 1) {
+          wsSum.getCell(r, 1).fill = xlsFill('FFFFF5F5');
+          cell.fill = xlsFill('FFFFF5F5');
+        }
+      });
+
+      const wsM = wb.addWorksheet('Monthly', { views: [{ state: 'frozen', ySplit: 2, showGridLines: false }] });
+      wsM.columns = [
+        { width: 6 }, { width: 14 }, { width: 12 }, { width: 10 },
+        { width: 12 }, { width: 14 }, { width: 12 }, { width: 16 }, { width: 12 }
+      ];
+      styleTitle(wsM, 1, 9, 'Monthly Breakdown — ' + year);
+      styleHeader(wsM, 2, ['#', 'Month', 'Quarter', 'Target', 'Trips', 'Packages', 'Avg LT', 'Total LT', 'vs Target']);
+      monthly.forEach(function (m, i) {
+        const r = 3 + i;
+        wsM.getCell(r, 1).value = i + 1;
+        wsM.getCell(r, 1).alignment = { horizontal: 'center' };
+        wsM.getCell(r, 2).value = m.label;
+        wsM.getCell(r, 3).value = m.quarter;
+        wsM.getCell(r, 3).alignment = { horizontal: 'center' };
+        const hitCell = wsM.getCell(r, 4);
+        hitCell.value = m.hit ? 'HIT' : 'MISS';
+        hitCell.alignment = { horizontal: 'center' };
+        hitCell.font = xlsFont({ bold: true, color: { argb: m.hit ? 'FF006100' : 'FF9C0006' } });
+        hitCell.fill = xlsFill(m.hit ? 'FFC6EFCE' : 'FFFFC7CE');
+        setNum(wsM.getCell(r, 5), m.trips);
+        setNum(wsM.getCell(r, 6), m.pkgs);
+        setNum(wsM.getCell(r, 7), m.avgLt);
+        setNum(wsM.getCell(r, 8), m.totalLt);
+        const vs = Math.round(m.avgLt - TARGET_AVG);
+        const vsCell = wsM.getCell(r, 9);
+        vsCell.value = vs;
+        vsCell.numFmt = '+#,##0;-#,##0;0';
+        vsCell.font = xlsFont({ bold: true, color: { argb: vs < 0 ? 'FFC62828' : 'FF2E7D32' } });
+        for (let c = 1; c <= 9; c++) {
+          wsM.getCell(r, c).border = xlsBorder();
+          if (!m.hit && c !== 4) wsM.getCell(r, c).fill = xlsFill('FFFFEBEE');
+        }
+      });
+
+      const wsQ = wb.addWorksheet('Quarterly', { views: [{ showGridLines: false }] });
+      wsQ.columns = [{ width: 12 }, { width: 12 }, { width: 14 }, { width: 12 }, { width: 16 }];
+      styleTitle(wsQ, 1, 5, 'Quarterly Summary — ' + year);
+      styleHeader(wsQ, 2, ['Quarter', 'Trips', 'Packages', 'Avg LT', 'Total LT']);
+      quarters.forEach(function (q, i) {
+        const r = 3 + i;
+        wsQ.getCell(r, 1).value = q.quarter;
+        setNum(wsQ.getCell(r, 2), q.trips);
+        setNum(wsQ.getCell(r, 3), q.pkgs);
+        setNum(wsQ.getCell(r, 4), q.avgLt);
+        setNum(wsQ.getCell(r, 5), q.totalLt);
+        const hit = q.avgLt + 0.5 >= TARGET_AVG;
+        for (let c = 1; c <= 5; c++) {
+          wsQ.getCell(r, c).border = xlsBorder();
+          wsQ.getCell(r, c).fill = xlsFill(hit ? 'FFE8F5E9' : 'FFFFEBEE');
+        }
+      });
+
+      const wsE = wb.addWorksheet('By Scope', { views: [{ showGridLines: false }] });
+      wsE.columns = [{ width: 6 }, { width: 28 }, { width: 12 }, { width: 12 }, { width: 12 }];
+      styleTitle(wsE, 1, 5, 'Scope Breakdown — ' + year + ' (' + viewMode + ')');
+      styleHeader(wsE, 2, ['#', 'Scope', 'Trips', 'Avg LT', 'vs Target']);
+      entities.forEach(function (e, i) {
+        const r = 3 + i;
+        const s = e.stats;
+        wsE.getCell(r, 1).value = i + 1;
+        wsE.getCell(r, 2).value = e.name;
+        setNum(wsE.getCell(r, 3), s.trips);
+        setNum(wsE.getCell(r, 4), s.avgLt);
+        const vs = Math.round(s.avgLt - TARGET_AVG);
+        const vsCell = wsE.getCell(r, 5);
+        vsCell.value = vs;
+        vsCell.numFmt = '+#,##0;-#,##0;0';
+        vsCell.font = xlsFont({ bold: true, color: { argb: vs < 0 ? 'FFC62828' : 'FF2E7D32' } });
+        for (let c = 1; c <= 5; c++) wsE.getCell(r, c).border = xlsBorder();
+      });
+
+      const wsR = wb.addWorksheet('Lowest Routes', { views: [{ showGridLines: false }] });
+      wsR.columns = [{ width: 6 }, { width: 18 }, { width: 12 }, { width: 12 }, { width: 16 }];
+      styleTitle(wsR, 1, 5, 'Lowest Average Loading Qty Routes — ' + year);
+      styleHeader(wsR, 2, ['#', 'Route', 'Trips', 'Avg LT', 'Total LT']);
+      topRoutes.forEach(function (rt, i) {
+        const r = 3 + i;
+        wsR.getCell(r, 1).value = i + 1;
+        wsR.getCell(r, 2).value = rt.route;
+        setNum(wsR.getCell(r, 3), rt.trips);
+        setNum(wsR.getCell(r, 4), rt.avgLt);
+        setNum(wsR.getCell(r, 5), rt.totalLt);
+        for (let c = 1; c <= 5; c++) {
+          wsR.getCell(r, c).border = xlsBorder();
+          if (i < 5) wsR.getCell(r, c).fill = xlsFill('FFFFEBEE');
+        }
+      });
+
+      const wsC = wb.addWorksheet('Charts', { views: [{ showGridLines: false }] });
+      styleTitle(wsC, 1, 8, 'Annual Charts — ' + year);
+      wsC.getCell(2, 1).value = 'Embedded charts for the annual report (Avg LT, Volume, Quarterly).';
+      wsC.getCell(2, 1).font = xlsFont({ size: 9, color: { argb: 'FF757575' } });
+
+      const labels = monthly.map(m => m.label);
+      const avgData = monthly.map(m => Math.round(m.avgLt));
+      const tripData = monthly.map(m => m.trips);
+      const qtyData = monthly.map(m => Math.round(m.totalLt));
+
+      const avgUrl = await renderOffscreenChart({
+        type: 'line',
+        title: 'Monthly Avg Loading Qty vs Target ' + TARGET_AVG.toLocaleString(),
+        width: 960,
+        height: 380,
+        data: {
+          labels: labels,
+          datasets: [
+            {
+              label: 'Avg LT',
+              data: avgData,
+              borderColor: '#E60012',
+              backgroundColor: 'rgba(230,0,18,0.12)',
+              fill: true,
+              tension: 0.25,
+              pointRadius: 4,
+              pointBackgroundColor: monthly.map(m => m.hit ? '#2E7D32' : '#E60012')
+            },
+            {
+              label: 'Target',
+              data: labels.map(function () { return TARGET_AVG; }),
+              borderColor: '#1565C0',
+              borderDash: [6, 4],
+              pointRadius: 0,
+              fill: false
+            }
+          ]
+        },
+        scales: {
+          y: { beginAtZero: false, ticks: { callback: function (v) { return Number(v).toLocaleString(); } } },
+          x: { grid: { display: false } }
+        }
+      });
+
+      const volUrl = await renderOffscreenChart({
+        type: 'bar',
+        title: 'Monthly Trips & Total Loading Qty',
+        width: 960,
+        height: 380,
+        data: {
+          labels: labels,
+          datasets: [
+            {
+              type: 'bar',
+              label: 'Trips',
+              data: tripData,
+              backgroundColor: '#90A4AE',
+              yAxisID: 'yTrips',
+              order: 2
+            },
+            {
+              type: 'line',
+              label: 'Total Loading Qty',
+              data: qtyData,
+              borderColor: '#E60012',
+              yAxisID: 'yQty',
+              tension: 0.25,
+              pointRadius: 3,
+              order: 1
+            }
+          ]
+        },
+        options: {
+          plugins: {
+            title: {
+              display: true,
+              text: 'Monthly Trips & Total Loading Qty',
+              font: { size: 15, weight: 'bold' },
+              color: '#C00000'
+            },
+            legend: { position: 'bottom' }
+          }
+        },
+        scales: {
+          yTrips: {
+            type: 'linear', position: 'left', beginAtZero: true,
+            title: { display: true, text: 'Trips' },
+            ticks: { callback: function (v) { return Number(v).toLocaleString(); } }
+          },
+          yQty: {
+            type: 'linear', position: 'right', beginAtZero: true,
+            title: { display: true, text: 'Total LT' },
+            grid: { drawOnChartArea: false },
+            ticks: { callback: function (v) { return Number(v).toLocaleString(); } }
+          },
+          x: { grid: { display: false } }
+        }
+      });
+
+      const qUrl = await renderOffscreenChart({
+        type: 'bar',
+        title: 'Quarterly Avg Loading Qty',
+        width: 720,
+        height: 320,
+        data: {
+          labels: quarters.map(q => q.quarter),
+          datasets: [{
+            label: 'Avg LT',
+            data: quarters.map(q => Math.round(q.avgLt)),
+            backgroundColor: quarters.map(q => q.avgLt + 0.5 >= TARGET_AVG ? '#2E7D32' : '#E60012')
+          }]
+        },
+        scales: {
+          y: { beginAtZero: false, ticks: { callback: function (v) { return Number(v).toLocaleString(); } } },
+          x: { grid: { display: false } }
+        }
+      });
+
+      let imgRow = 4;
+      function addChartImage(dataUrl, row, widthPt, heightPt) {
+        if (!dataUrl) return row;
+        const base64 = dataUrl.split(',')[1];
+        const imageId = wb.addImage({ base64: base64, extension: 'png' });
+        wsC.addImage(imageId, {
+          tl: { col: 0, row: row - 1 },
+          ext: { width: widthPt, height: heightPt }
+        });
+        return row + Math.ceil(heightPt / 18) + 2;
+      }
+      imgRow = addChartImage(avgUrl, imgRow, 720, 300);
+      imgRow = addChartImage(volUrl, imgRow, 720, 300);
+      addChartImage(qUrl, imgRow, 540, 250);
+
+      const buf = await wb.xlsx.writeBuffer();
+      const blob = new Blob([buf], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      });
+      const a = document.createElement('a');
+      const url = URL.createObjectURL(blob);
+      a.href = url;
+      a.download = 'SLU_LoadingRate_Annual_' + (year || 'export') + '.xlsx';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error(err);
+      alert('Export failed: ' + (err && err.message ? err.message : err));
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Export Excel';
+      }
+    }
+  }
+
+  function run
+() {
     const rows = getRows();
     if (!rows.length) {
       const body = document.getElementById('lrAnnualMonthBody');
@@ -639,11 +1038,7 @@ const LrAnnualManager = (() => {
 
     const exp = document.getElementById('btnLrAnnualExport');
     if (exp) {
-      exp.addEventListener('click', () => {
-        const rows = getRows();
-        const monthly = buildMonthlySeries(rows, yearA || (document.getElementById('lrYearA') || {}).value);
-        exportCsv(monthly, yearA);
-      });
+      exp.addEventListener('click', function () { exportExcel(); });
     }
   }
 
