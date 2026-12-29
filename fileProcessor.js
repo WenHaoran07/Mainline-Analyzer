@@ -1,5 +1,6 @@
 /* ==========================================================================
    MODULE: FILE PROCESSOR & UPLOAD CONTROLLER
+   Single or multiple Mainline Excel files (merged for annual / multi-month)
    ========================================================================== */
 const FileProcessor = (() => {
   let storedAllRows = null;
@@ -7,37 +8,26 @@ const FileProcessor = (() => {
   let storedColMap = null;
   let storedDates = [];
   let storedRouteSummary = [];
+  let storedFileNames = [];
 
-  function handleFile(file, onComplete) {
-    const loading = document.getElementById('loading');
-    const results = document.getElementById('results');
-    
-    loading.classList.remove('hidden');
-    results.classList.add('hidden');
-
-    const startTime = Date.now();
-    const reader = new FileReader();
-
-    reader.onload = function(e) {
-      try {
-        const data = new Uint8Array(e.target.result);
-        const workbook = XLSX.read(data, { type: 'array' });
-
-        const elapsedTime = Date.now() - startTime;
-        const remainingTime = Math.max(0, 8000 - elapsedTime);
-
-        setTimeout(() => {
-          parseWorkbook(workbook, onComplete);
-        }, remainingTime);
-
-      } catch (err) {
-        alert('Error reading file: ' + err.message);
-        loading.classList.add('hidden');
-      }
-    };
-    reader.readAsArrayBuffer(file);
+  function updateFileListUi() {
+    const el = document.getElementById('lrFileList');
+    if (!el) return;
+    if (!storedFileNames.length) {
+      el.innerHTML = '';
+      el.classList.add('hidden');
+      return;
+    }
+    el.classList.remove('hidden');
+    el.innerHTML =
+      '<div style="font-size:0.82rem;font-weight:700;color:#555;margin-bottom:6px;">Loaded files (' +
+      storedFileNames.length + ')</div>' +
+      '<ul style="margin:0;padding-left:18px;font-size:0.8rem;color:#424242;">' +
+      storedFileNames.map(function (n) {
+        return '<li>' + String(n).replace(/</g, '&lt;') + '</li>';
+      }).join('') +
+      '</ul>';
   }
-
 
   function parseRouteSummarySheet(workbook) {
     try {
@@ -50,7 +40,6 @@ const FileProcessor = (() => {
         return [];
       }
       const sheet = workbook.Sheets[name];
-      // Build dense matrix (preserve empty cells)
       const ref = sheet['!ref'] || 'A1';
       const range = XLSX.utils.decode_range(ref);
       const matrix = [];
@@ -90,7 +79,6 @@ const FileProcessor = (() => {
           if (/\d{3,4}-Luzon/i.test(t)) group = t;
         }
 
-        // Header detection
         let sawRoute = false;
         let tc = -1, ac = -1, mc = [];
         for (let c = 0; c < row.length; c++) {
@@ -107,7 +95,6 @@ const FileProcessor = (() => {
           continue;
         }
 
-        // Route cell
         let route = null;
         for (let c = 0; c < row.length; c++) {
           const t = row[c] != null ? String(row[c]).trim() : '';
@@ -129,21 +116,20 @@ const FileProcessor = (() => {
           const v = num(row[c]);
           if (v != null && v >= 50 && v < 100000) dailyVals.push(v);
         }
-        const dailyDrop = dailyVals.length >= 2
-          ? dailyVals[dailyVals.length - 1] - dailyVals[dailyVals.length - 2]
-          : null;
-
-        let ach = achievement;
-        if (ach == null && target && latestMonth != null && target > 0) ach = latestMonth / target;
-
-        const underTarget = (ach != null && ach < 1) || (target != null && latestMonth != null && latestMonth < target - 0.5);
+        const latestDaily = dailyVals.length ? dailyVals[dailyVals.length - 1] : null;
+        const prevDaily = dailyVals.length >= 2 ? dailyVals[dailyVals.length - 2] : null;
 
         out.push({
-          route, section, group, target,
-          achievement: ach,
-          latestMonth, prevMonth,
-          monthDiff: (latestMonth != null && prevMonth != null) ? latestMonth - prevMonth : null,
-          dailyVals, dailyDrop, underTarget
+          route: route,
+          section: section,
+          group: group || '',
+          target: target,
+          achievement: achievement,
+          latestMonth: latestMonth,
+          prevMonth: prevMonth,
+          latestDaily: latestDaily,
+          prevDaily: prevDaily,
+          underTarget: target != null && latestMonth != null ? latestMonth < target : (achievement != null ? achievement < 1 : false)
         });
       }
       console.log('[LR] PER ROUTE SUMMARY parsed:', out.length, 'routes, under target:', out.filter(r => r.underTarget).length);
@@ -154,72 +140,197 @@ const FileProcessor = (() => {
     }
   }
 
-  function parseWorkbook(workbook, onComplete) {
-    const loading = document.getElementById('loading');
-    if (!workbook.SheetNames.includes('Mainline')) {
-      alert('Mainline sheet not found in the file.');
-      loading.classList.add('hidden');
-      return;
-    }
+  function buildColMap(rows) {
+    const colMap = {};
+    if (!rows.length) return colMap;
+    Object.keys(rows[0]).forEach(k => {
+      const lower = k.toLowerCase().trim();
+      if (lower.includes('loading tickets')) colMap.lt = k;
+      if (lower.includes('装车包数') || lower.includes('packages')) colMap.pkgs = k;
+      if (lower === 'route') colMap.route = k;
+      if (lower.includes('shipping branch')) colMap.branch = k;
+      if (lower === 'date') colMap.date = k;
+      if (lower === 'region') colMap.region = k;
+      if (lower === 'shipmentno' || lower === 'shipment no') colMap.shipmentNo = k;
+      if (lower === 'check-out' || lower === 'check out' || lower === 'checkout') colMap.checkout = k;
+      if (lower === 'route owner') colMap.routeOwner = k;
+      if (lower.includes('vehicle plate')) colMap.plateNo = k;
+      if (lower === 'actual size') colMap.actualSize = k;
+      if (lower.includes('planning truck')) colMap.planningSize = k;
+      if (lower === 'destination branch') colMap.destBranch = k;
+      if (lower === 'shipping region') colMap.shipRegion = k;
+      if (lower === 'destination region') colMap.destRegion = k;
+      if (lower.includes('vehicle carrier')) colMap.vehicleCarrier = k;
+      if (lower === 'carrier') colMap.carrier = k;
+      if (lower === 'wheels') colMap.wheels = k;
+    });
+    return colMap;
+  }
 
+  function extractFromWorkbook(workbook, fileName) {
+    if (!workbook.SheetNames.includes('Mainline')) {
+      throw new Error((fileName || 'File') + ': Mainline sheet not found.');
+    }
     const sheet = workbook.Sheets['Mainline'];
     const rows = XLSX.utils.sheet_to_json(sheet, { defval: null });
-    const colMap = {};
-
-    if (rows.length > 0) {
-      Object.keys(rows[0]).forEach(k => {
-        const lower = k.toLowerCase().trim();
-        if (lower.includes('loading tickets')) colMap.lt = k;
-        if (lower.includes('装车包数') || lower.includes('packages')) colMap.pkgs = k;
-        if (lower === 'route') colMap.route = k;
-        if (lower.includes('shipping branch')) colMap.branch = k;
-        if (lower === 'date') colMap.date = k;
-        if (lower === 'region') colMap.region = k;
-        // Detail table fields
-        if (lower === 'shipmentno' || lower === 'shipment no') colMap.shipmentNo = k;
-        if (lower === 'check-out' || lower === 'check out' || lower === 'checkout') colMap.checkout = k;
-        if (lower === 'route owner') colMap.routeOwner = k;
-        if (lower.includes('vehicle plate')) colMap.plateNo = k;
-        if (lower === 'actual size') colMap.actualSize = k;
-        if (lower.includes('planning truck')) colMap.planningSize = k;
-        if (lower === 'destination branch') colMap.destBranch = k;
-        if (lower === 'shipping region') colMap.shipRegion = k;
-        if (lower === 'destination region') colMap.destRegion = k;
-        if (lower.includes('vehicle carrier')) colMap.vehicleCarrier = k;
-        if (lower === 'carrier') colMap.carrier = k;
-        if (lower === 'wheels') colMap.wheels = k;
-      });
+    const colMap = buildColMap(rows);
+    if (!colMap.lt || !colMap.date || !colMap.region) {
+      throw new Error((fileName || 'File') + ': missing Loading Tickets / Date / Region columns.');
     }
-
     const slu = rows.filter(r => String(r[colMap.region] || '').toUpperCase().trim() === 'SLU');
     const dates = [...new Set(slu.map(r => String(r[colMap.date]).substring(0, 10)))]
       .filter(d => d && d !== 'null' && d !== 'undefined').sort();
+    const routeSummary = parseRouteSummarySheet(workbook);
+    return { rows, slu, colMap, dates, routeSummary, fileName: fileName || 'file' };
+  }
 
-    if (dates.length < 2) {
-      alert('Need at least 2 days of SLU data. Found: ' + dates.join(', '));
-      loading.classList.add('hidden');
+  function mergeParsed(parts) {
+    if (!parts.length) return null;
+    // Prefer colMap with most keys
+    let colMap = parts[0].colMap;
+    parts.forEach(p => {
+      if (Object.keys(p.colMap).length > Object.keys(colMap).length) colMap = p.colMap;
+    });
+
+    const allRows = [];
+    const slu = [];
+    const dateSet = new Set();
+    const routeMap = {};
+    const fileNames = [];
+
+    parts.forEach(p => {
+      fileNames.push(p.fileName);
+      (p.rows || []).forEach(r => allRows.push(r));
+      (p.slu || []).forEach(r => {
+        slu.push(r);
+        const d = String(r[p.colMap.date]).substring(0, 10);
+        if (d && d !== 'null' && d !== 'undefined') dateSet.add(d);
+      });
+      (p.routeSummary || []).forEach(rs => {
+        const key = (rs.section || '') + '|' + (rs.route || '');
+        routeMap[key] = rs;
+      });
+    });
+
+    const dates = [...dateSet].sort();
+    return {
+      allRows,
+      slu,
+      colMap,
+      dates,
+      routeSummary: Object.values(routeMap),
+      fileNames
+    };
+  }
+
+  function applyMerged(merged, onComplete) {
+    const loading = document.getElementById('loading');
+    if (!merged || !merged.slu || !merged.slu.length) {
+      alert('No SLU rows found in the uploaded file(s).');
+      if (loading) loading.classList.add('hidden');
       return;
     }
+    if (merged.dates.length < 1) {
+      alert('No valid dates found in SLU data.');
+      if (loading) loading.classList.add('hidden');
+      return;
+    }
+    // Day comparison still needs 2 dates; annual/weekly can work with 1+
+    if (merged.dates.length < 2) {
+      console.warn('[LR] Only 1 date found — day comparison limited. Dates:', merged.dates);
+    }
 
-    storedAllRows = rows;
-    storedSlu = slu;
-    storedColMap = colMap;
-    storedDates = dates;
-    storedRouteSummary = parseRouteSummarySheet(workbook);
+    storedAllRows = merged.allRows;
+    storedSlu = merged.slu;
+    storedColMap = merged.colMap;
+    storedDates = merged.dates;
+    storedRouteSummary = merged.routeSummary || [];
+    storedFileNames = merged.fileNames || [];
+    updateFileListUi();
 
     const selPrev = document.getElementById('selectPrev');
     const selLatest = document.getElementById('selectLatest');
-    selPrev.innerHTML = dates.map(d => `<option value="${d}">${d}</option>`).join('');
-    selLatest.innerHTML = dates.map(d => `<option value="${d}">${d}</option>`).join('');
-    selPrev.value = dates[dates.length - 2];
-    selLatest.value = dates[dates.length - 1];
+    if (selPrev && selLatest) {
+      const dates = merged.dates;
+      selPrev.innerHTML = dates.map(d => '<option value="' + d + '">' + d + '</option>').join('');
+      selLatest.innerHTML = dates.map(d => '<option value="' + d + '">' + d + '</option>').join('');
+      if (dates.length >= 2) {
+        selPrev.value = dates[dates.length - 2];
+        selLatest.value = dates[dates.length - 1];
+      } else {
+        selPrev.value = dates[0];
+        selLatest.value = dates[0];
+      }
+    }
 
-    onComplete(dates[dates.length - 2], dates[dates.length - 1], 'ALL');
+    const d1 = merged.dates.length >= 2 ? merged.dates[merged.dates.length - 2] : merged.dates[0];
+    const d2 = merged.dates[merged.dates.length - 1];
+    onComplete(d1, d2, 'ALL');
+  }
+
+  function handleFile(file, onComplete) {
+    handleFiles([file], onComplete);
+  }
+
+  function handleFiles(fileList, onComplete) {
+    const files = Array.from(fileList || []).filter(f => f && /\.xlsx?$/i.test(f.name));
+    if (!files.length) {
+      alert('Please select one or more .xlsx / .xls files.');
+      return;
+    }
+
+    const loading = document.getElementById('loading');
+    const results = document.getElementById('results');
+    if (loading) loading.classList.remove('hidden');
+    if (results) results.classList.add('hidden');
+
+    const startTime = Date.now();
+    const parts = [];
+    let pending = files.length;
+    let failed = 0;
+
+    files.forEach(file => {
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+          parts.push(extractFromWorkbook(workbook, file.name));
+        } catch (err) {
+          failed += 1;
+          console.error(err);
+          alert(err.message || String(err));
+        }
+        pending -= 1;
+        if (pending === 0) {
+          const elapsed = Date.now() - startTime;
+          const wait = Math.max(0, 2500 - elapsed);
+          setTimeout(() => {
+            if (!parts.length) {
+              if (loading) loading.classList.add('hidden');
+              return;
+            }
+            const merged = mergeParsed(parts);
+            applyMerged(merged, onComplete);
+          }, wait);
+        }
+      };
+      reader.onerror = function () {
+        failed += 1;
+        pending -= 1;
+        alert('Could not read ' + file.name);
+        if (pending === 0 && loading) loading.classList.add('hidden');
+      };
+      reader.readAsArrayBuffer(file);
+    });
   }
 
   function init(onFileParsed) {
     const dropZone = document.getElementById('dropZone');
     const fileInput = document.getElementById('fileInput');
+    if (!dropZone || !fileInput) return;
+
+    fileInput.setAttribute('multiple', 'multiple');
 
     dropZone.addEventListener('click', () => fileInput.click());
     dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
@@ -227,16 +338,23 @@ const FileProcessor = (() => {
     dropZone.addEventListener('drop', e => {
       e.preventDefault();
       dropZone.classList.remove('dragover');
-      if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0], onFileParsed);
+      if (e.dataTransfer.files.length) handleFiles(e.dataTransfer.files, onFileParsed);
     });
     fileInput.addEventListener('change', e => {
-      if (e.target.files.length) handleFile(e.target.files[0], onFileParsed);
+      if (e.target.files.length) handleFiles(e.target.files, onFileParsed);
     });
   }
 
   function getState() {
-    return { storedAllRows, storedSlu, storedColMap, storedDates, storedRouteSummary };
+    return {
+      storedAllRows,
+      storedSlu,
+      storedColMap,
+      storedDates,
+      storedRouteSummary,
+      storedFileNames
+    };
   }
 
-  return { init, getState };
+  return { init, getState, handleFiles };
 })();
