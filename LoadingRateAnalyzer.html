@@ -663,7 +663,7 @@
     }
     .sm-plane.is-flying, .sm-plane.is-crash { opacity: 1; }
     .sm-plane-img {
-      width: 86px; height: 86px;
+      width: 76px; height: 76px;
       object-fit: contain;
       transform: scaleX(1);
       pointer-events: none;
@@ -703,8 +703,8 @@
     .sm-crash-img {
       width: 100vw;
       max-width: none;
-      height: 90vh;
-      max-height: none;
+      height: 100vh;
+      max-height: 100vh;
       object-fit: contain;
       transform: scaleX(-1);
     }
@@ -758,10 +758,11 @@
       <main class="main-content">
         <div class="upload-box" id="dropZone">
           <img src="upload-file.gif" alt="Upload File" class="upload-gif">
-          <p><strong>Click to upload</strong> or drag & drop Excel file</p>
-          <p>Supports .xlsx with Mainline sheet</p>
-          <input type="file" id="fileInput" accept=".xlsx,.xls">
+          <p><strong>Click to upload</strong> or drag & drop Excel file(s)</p>
+          <p>Supports multiple .xlsx with Mainline sheet</p>
+          <input type="file" id="fileInput" accept=".xlsx,.xls" multiple>
         </div>
+        <div id="lrFileList" class="card hidden" style="margin-top:10px;padding:12px 16px;"></div>
 
         <!-- Loading markup using jt-loading.gif -->
         <div id="loading" class="loading hidden">
@@ -778,6 +779,7 @@
           <div class="lr-main-tabs">
             <button type="button" class="lr-main-tab active" id="tabLrDay">📅 Day Comparison</button>
             <button type="button" class="lr-main-tab" id="tabLrWeek">📊 Weekly Comparison</button>
+            <button type="button" class="lr-main-tab" id="tabLrAnnual">📅 Annual Report</button>
             <button type="button" class="lr-main-tab" id="tabLrSummary">📑 Period Summary</button>
             <button type="button" class="lr-main-tab" id="tabLrRoute">🚚 Route Comparison</button>
             <button type="button" class="lr-main-tab" id="tabLrTopDrag">📉 Top Dragging Routes</button>
@@ -1086,6 +1088,121 @@
             </div>
           </div>
 
+
+
+          <!-- ANNUAL REPORT PANEL -->
+          <div id="lrAnnualPanel" class="hidden">
+            <div class="card">
+              <h2><span class="icon">📅</span> SLU Annual Loading Rate Report</h2>
+              <p class="section-note">Upload multiple monthly Mainline files to build a full year · Target avg LT 10,800</p>
+              <div class="date-selectors">
+                <div>
+                  <label>Primary year</label>
+                  <select id="lrYearA"></select>
+                </div>
+                <div>
+                  <label>Compare year (optional)</label>
+                  <select id="lrYearB"></select>
+                </div>
+                <button type="button" id="btnLrAnnualRun">Run Annual</button>
+                <button type="button" id="btnLrAnnualExport" style="padding:8px 14px;border:1px solid #E60012;background:#fff;color:#E60012;border-radius:8px;font-weight:700;cursor:pointer;">Export CSV</button>
+              </div>
+              <div class="lr-week-view-tabs">
+                <button type="button" class="active" data-lr-annual-view="SLU">SLU Overall</button>
+                <button type="button" data-lr-annual-view="REGION">By Region</button>
+                <button type="button" data-lr-annual-view="DC">Per DC</button>
+              </div>
+              <div class="date-info" id="lrAnnualInfo">Select year and run</div>
+              <div class="metrics" id="lrAnnualMetrics"></div>
+              <div id="lrAnnualNarrative"></div>
+            </div>
+
+            <div class="charts-row">
+              <div class="card">
+                <h2><span class="icon">📈</span> Monthly Avg Loading Qty</h2>
+                <p class="section-note">Avg LT by month vs target 10,800</p>
+                <div class="chart-wrap" style="height:280px;"><canvas id="lrAnnualChartAvg"></canvas></div>
+              </div>
+              <div class="card">
+                <h2><span class="icon">📊</span> Monthly Trips &amp; Total Loading Qty</h2>
+                <p class="section-note">Volume trend across the year</p>
+                <div class="chart-wrap" style="height:280px;"><canvas id="lrAnnualChartVol"></canvas></div>
+              </div>
+            </div>
+
+            <div class="charts-row">
+              <div class="card">
+                <h2><span class="icon">📦</span> Quarterly Avg Loading Qty</h2>
+                <p class="section-note">Q1–Q4 average for the primary year</p>
+                <div class="chart-wrap" style="height:260px;"><canvas id="lrAnnualChartQuarter"></canvas></div>
+              </div>
+              <div class="card hidden" id="lrAnnualYoyCard">
+                <h2><span class="icon">🔁</span> Year-over-Year Avg LT by Month</h2>
+                <p class="section-note">Same calendar month, primary year vs compare year</p>
+                <div class="chart-wrap" style="height:260px;"><canvas id="lrAnnualChartYoy"></canvas></div>
+              </div>
+            </div>
+
+            <div class="card">
+              <h2><span class="icon">📋</span> Monthly Breakdown</h2>
+              <p class="section-note">Hit / miss target · trips · avg · total loading qty</p>
+              <div class="table-scroll" style="max-height:420px;overflow:auto;">
+                <table class="rc-focus-table">
+                  <thead>
+                    <tr>
+                      <th class="td-rank">#</th>
+                      <th>Month</th>
+                      <th>Quarter</th>
+                      <th>Target</th>
+                      <th>Trips</th>
+                      <th>Avg LT</th>
+                      <th>vs Target</th>
+                      <th>Total LT</th>
+                    </tr>
+                  </thead>
+                  <tbody id="lrAnnualMonthBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <h2><span class="icon">📍</span> Scope Breakdown (year)</h2>
+              <p class="section-note">SLU / Region / DC based on view toggle above</p>
+              <div class="table-scroll" style="max-height:360px;overflow:auto;">
+                <table class="rc-focus-table">
+                  <thead>
+                    <tr>
+                      <th class="td-rank">#</th>
+                      <th id="lrAnnualEntityCol">Scope</th>
+                      <th>Trips</th>
+                      <th>Avg LT</th>
+                      <th>vs Target</th>
+                    </tr>
+                  </thead>
+                  <tbody id="lrAnnualEntityBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <h2><span class="icon">📉</span> Lowest Avg Routes (year)</h2>
+              <p class="section-note">Top 15 routes by lowest average loading qty in the primary year</p>
+              <div class="table-scroll" style="max-height:360px;overflow:auto;">
+                <table class="rc-focus-table">
+                  <thead>
+                    <tr>
+                      <th class="td-rank">#</th>
+                      <th>Route</th>
+                      <th>Trips</th>
+                      <th>Avg LT</th>
+                      <th>Total LT</th>
+                    </tr>
+                  </thead>
+                  <tbody id="lrAnnualRouteBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
 
           <!-- PERIOD SUMMARY PANEL -->
           <div id="lrSummaryPanel" class="hidden">
@@ -1611,6 +1728,7 @@
   <script src="aiReasoningManager.js"></script>
   <script src="fileProcessor.js"></script>
   <script src="lrWeeklyManager.js"></script>
+  <script src="lrAnnualManager.js"></script>
   <script src="lrSummaryManager.js"></script>
   <script src="lrRouteCompareManager.js"></script>
   <script src="lrTopDragManager.js"></script>
