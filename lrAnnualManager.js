@@ -3,7 +3,7 @@
    Year / month rollup · YoY · quarterly · region/DC · export
    ========================================================================== */
 const LrAnnualManager = (() => {
-  const TARGET_AVG = 10800;
+  const TARGET_AVG = 10500;
   let viewMode = 'SLU'; // SLU | REGION | DC
   let yearA = null;
   let yearB = null;
