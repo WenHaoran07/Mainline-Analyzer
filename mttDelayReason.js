@@ -350,6 +350,148 @@ const MttDelayReason = (() => {
     };
   }
 
+  function listAvailableMonths() {
+    const map = {};
+    delayRows.forEach(function (r) {
+      if (!r.dateKey || r.dateKey.length < 7) return;
+      const ym = String(r.dateKey).slice(0, 7);
+      if (!map[ym]) {
+        map[ym] = { id: ym, startKey: r.dateKey, endKey: r.dateKey };
+      } else {
+        if (r.dateKey < map[ym].startKey) map[ym].startKey = r.dateKey;
+        if (r.dateKey > map[ym].endKey) map[ym].endKey = r.dateKey;
+      }
+    });
+    const months = ['January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December'];
+    return Object.values(map)
+      .sort(function (a, b) { return b.id.localeCompare(a.id); })
+      .map(function (m) {
+        const parts = m.id.split('-');
+        const y = Number(parts[0]);
+        const mo = Number(parts[1]);
+        const label = (months[mo - 1] || m.id) + ' ' + y;
+        return {
+          id: m.id,
+          startKey: m.startKey,
+          endKey: m.endKey,
+          label: label,
+          headerLabel: label.toUpperCase(),
+          shortLabel: m.id
+        };
+      });
+  }
+
+  /**
+   * Build monthly report for a selected month (YYYY-MM).
+   * Same structure as weekly PE — top contributors, daily digest, by port, etc.
+   */
+  function buildMonthlyReport(monthId, endDateKey) {
+    const TOP_N = 5;
+    const months = listAvailableMonths();
+    let monthInfo = monthId ? months.find(function (m) { return m.id === monthId; }) : null;
+    if (!monthInfo && endDateKey) {
+      const ym = String(endDateKey).slice(0, 7);
+      monthInfo = months.find(function (m) { return m.id === ym; }) || null;
+    }
+    if (!monthInfo && months.length) monthInfo = months[0];
+    if (!monthInfo) return null;
+
+    const startKey = monthInfo.startKey;
+    const endKey = monthInfo.endKey;
+    const rangeRows = rowsInRange(startKey, endKey).filter(function (r) { return r.hasIssue; });
+
+    function topCounts(keyFn, limit) {
+      const map = {};
+      rangeRows.forEach(function (r) {
+        const k = keyFn(r) || '(blank)';
+        map[k] = (map[k] || 0) + 1;
+      });
+      return Object.entries(map)
+        .map(function (e) { return { key: e[0], count: e[1] }; })
+        .sort(function (a, b) { return b.count - a.count; })
+        .slice(0, limit || 10);
+    }
+
+    const byCategory = topCounts(function (r) { return r.category || 'Uncategorized'; }, 10);
+    const byProblem = topCounts(function (r) { return r.problem || 'Unspecified'; }, 10);
+    const byTrucker = topCounts(function (r) { return r.trucker; }, 10);
+    const byRoute = topCounts(function (r) { return r.route || r.taskName; }, 10);
+    const byPort = topCounts(function (r) { return r.location || '(no location)'; }, 10);
+    const bySide = topCounts(function (r) { return r.side; }, 5);
+
+    const portDayMap = {};
+    rangeRows.forEach(function (r) {
+      const port = r.location || '(no location)';
+      const key = r.dateKey + '||' + port;
+      if (!portDayMap[key]) {
+        portDayMap[key] = { date: r.dateKey, port: port, count: 0 };
+      }
+      portDayMap[key].count++;
+    });
+    const byPortDaily = Object.values(portDayMap)
+      .sort(function (a, b) {
+        return a.date.localeCompare(b.date) || b.count - a.count;
+      });
+
+    const luzonTop = clusterProblems(rangeRows.filter(function (r) { return r.side === 'LUZON'; })).slice(0, TOP_N);
+    const visminTop = clusterProblems(rangeRows.filter(function (r) { return r.side === 'VISMIN'; })).slice(0, TOP_N);
+
+    const dayMap = {};
+    rangeRows.forEach(function (r) {
+      if (!dayMap[r.dateKey]) {
+        dayMap[r.dateKey] = { date: r.dateKey, total: 0, luzon: 0, vismin: 0, rows: [] };
+      }
+      dayMap[r.dateKey].total++;
+      dayMap[r.dateKey].rows.push(r);
+      if (r.side === 'LUZON') dayMap[r.dateKey].luzon++;
+      if (r.side === 'VISMIN') dayMap[r.dateKey].vismin++;
+    });
+    const daily = Object.values(dayMap)
+      .sort(function (a, b) { return a.date.localeCompare(b.date); })
+      .map(function (d) {
+        const clusters = clusterProblems(d.rows);
+        const topProblems = clusters.slice(0, 3).map(function (c) {
+          return {
+            problem: c.problem,
+            category: c.category,
+            location: c.location,
+            count: c.items.length,
+            side: c.items[0] ? c.items[0].side : ''
+          };
+        });
+        return {
+          date: d.date,
+          dateLabel: formatDateLong(d.date),
+          total: d.total,
+          luzon: d.luzon,
+          vismin: d.vismin,
+          topProblems: topProblems
+        };
+      });
+
+    return {
+      startKey: startKey,
+      endKey: endKey,
+      monthId: monthInfo.id,
+      monthLabel: monthInfo.headerLabel,
+      monthDisplay: monthInfo.label,
+      totalIssues: rangeRows.length,
+      luzonCount: rangeRows.filter(function (r) { return r.side === 'LUZON'; }).length,
+      visminCount: rangeRows.filter(function (r) { return r.side === 'VISMIN'; }).length,
+      byCategory: byCategory,
+      byProblem: byProblem,
+      byTrucker: byTrucker,
+      byRoute: byRoute,
+      byPort: byPort,
+      byPortDaily: byPortDaily,
+      bySide: bySide,
+      luzonTop: luzonTop,
+      visminTop: visminTop,
+      daily: daily
+    };
+  }
+
   function escapeHtml(s) {
     return String(s || '')
       .replace(/&/g, '&amp;')
@@ -538,6 +680,122 @@ const MttDelayReason = (() => {
     return html;
   }
 
+
+  function renderMonthly(report) {
+    if (!report) return '<p class="section-note">No delay-reason data for monthly summary.</p>';
+
+    function listBlock(title, rows) {
+      if (!rows || !rows.length) return '<p class="section-note">No data</p>';
+      let h = '<table class="pe-week-table"><thead><tr><th>' + title + '</th><th>Count</th></tr></thead><tbody>';
+      rows.forEach(function (r) {
+        h += '<tr><td>' + escapeHtml(r.key) + '</td><td class="neg">' + r.count + '</td></tr>';
+      });
+      h += '</tbody></table>';
+      return h;
+    }
+
+    function narrativeSection(title, clusters, cssClass) {
+      let html = '<div class="pe-side ' + cssClass + '"><h3 class="pe-side-title">' + title + '</h3>';
+      if (!clusters.length) {
+        html += '<p class="section-note">No top problems this month.</p></div>';
+        return html;
+      }
+      clusters.forEach(function (c, i) {
+        const loc = c.location ? ' (' + escapeHtml(c.location) + ')' : '';
+        html += '<div class="pe-item">';
+        html += '<div class="pe-item-title">' + (i + 1) + '. <span class="pe-highlight">' +
+          escapeHtml(c.problem) + loc + '</span>';
+        if (c.category) html += ' <span class="pe-cat">' + escapeHtml(c.category) + '</span>';
+        html += ' <span class="pe-count-badge">' + c.items.length + '×</span></div>';
+        if (c.remarks) html += '<div class="pe-narrative">' + escapeHtml(c.remarks) + '</div>';
+        const plates = [...new Set(c.items.map(function (x) { return x.plate; }).filter(Boolean))].slice(0, 6);
+        if (plates.length) {
+          html += '<div class="pe-meta">';
+          plates.forEach(function (p) { html += '<span class="pe-chip">' + escapeHtml(p) + '</span>'; });
+          if (c.items.length > plates.length) html += '<span class="pe-chip">+' + (c.items.length - plates.length) + '</span>';
+          html += '</div>';
+        }
+        html += '</div>';
+      });
+      html += '</div>';
+      return html;
+    }
+
+    let html = '<div class="pe-report">';
+    html += '<div class="pe-header">';
+    html += '<h2>Monthly Problem Encountered</h2>';
+    html += '<div class="pe-week">' + escapeHtml(report.monthLabel || report.monthDisplay || '') + '</div>';
+    html += '<div class="pe-date">' + escapeHtml(report.startKey) + ' → ' + escapeHtml(report.endKey) + '</div>';
+    html += '<div class="pe-stats">' + report.totalIssues + ' issue(s) · L' + report.luzonCount +
+      ' / V' + report.visminCount + '</div>';
+    html += '</div>';
+
+    // Top contributors narrative
+    html += '<h3 class="pe-digest-title">Top contributors this month</h3>';
+    html += '<div class="pe-week-grid">';
+    html += narrativeSection('Luzon Route — Top problems', report.luzonTop || [], 'pe-luzon');
+    html += narrativeSection('VisMin Route — Top problems', report.visminTop || [], 'pe-vismin');
+    html += '</div>';
+
+    // Day-by-day digest
+    if (report.daily && report.daily.length) {
+      html += '<h3 class="pe-digest-title">Day-by-day problem digest</h3>';
+      html += '<div class="pe-digest-list-wrap">';
+      report.daily.forEach(function (d) {
+        html += '<div class="pe-digest-day">';
+        html += '<div class="pe-digest-day-head"><strong>' + escapeHtml(d.dateLabel || d.date) +
+          '</strong> <span class="pe-stats">' + d.total + ' issue(s) · L' + d.luzon + ' / V' + d.vismin + '</span></div>';
+        if (d.topProblems && d.topProblems.length) {
+          html += '<ul class="pe-digest-list">';
+          d.topProblems.forEach(function (p) {
+            const loc = p.location ? ' @ ' + escapeHtml(p.location) : '';
+            html += '<li><span class="pe-highlight">' + escapeHtml(p.problem) + loc + '</span>';
+            if (p.category) html += ' <span class="pe-cat">' + escapeHtml(p.category) + '</span>';
+            html += ' <span class="pe-count-badge">' + p.count + '×</span>';
+            if (p.side) html += ' <span class="pe-cat">' + escapeHtml(p.side) + '</span>';
+            html += '</li>';
+          });
+          html += '</ul>';
+        } else {
+          html += '<p class="section-note">No top problems listed.</p>';
+        }
+        html += '</div>';
+      });
+      html += '</div>';
+    }
+
+    // Ranking tables
+    html += '<h3 class="pe-digest-title">Top contributors by dimension</h3>';
+    html += '<div class="pe-week-grid">';
+    html += '<div class="pe-week-card"><h3>By Category</h3>' + listBlock('Category', report.byCategory) + '</div>';
+    html += '<div class="pe-week-card"><h3>By Problem</h3>' + listBlock('Problem', report.byProblem) + '</div>';
+    html += '<div class="pe-week-card"><h3>By Trucker</h3>' + listBlock('Trucker', report.byTrucker) + '</div>';
+    html += '<div class="pe-week-card"><h3>By Route</h3>' + listBlock('Route', report.byRoute) + '</div>';
+    html += '</div>';
+
+    // By Port
+    html += '<h3 class="pe-digest-title">By Port / Location</h3>';
+    html += '<div class="pe-week-grid">';
+    html += '<div class="pe-week-card"><h3>By Port (Daily)</h3>';
+    if (report.byPortDaily && report.byPortDaily.length) {
+      html += '<table class="pe-week-table"><thead><tr><th>Date</th><th>Port / Location</th><th>Count</th></tr></thead><tbody>';
+      report.byPortDaily.forEach(function (r) {
+        html += '<tr><td>' + escapeHtml(r.date) + '</td><td>' + escapeHtml(r.port) +
+          '</td><td class="neg">' + r.count + '</td></tr>';
+      });
+      html += '</tbody></table>';
+    } else {
+      html += '<p class="section-note">No port/location data</p>';
+    }
+    html += '</div>';
+    html += '<div class="pe-week-card"><h3>By Port (Monthly)</h3>' +
+      listBlock('Port / Location', report.byPort || []) + '</div>';
+    html += '</div>';
+
+    html += '</div>';
+    return html;
+  }
+
   function renderTable(rows) {
     if (!rows || !rows.length) {
       return '<p class="section-note">No Delay Reason rows for this date. Upload a file that includes a <strong>Delay Reason</strong> sheet.</p>';
@@ -611,27 +869,53 @@ const MttDelayReason = (() => {
 
     const weekly = buildWeeklyReport(weekId, focus);
 
+    // Populate month select (for Monthly PE + Overall Monthly Summary share)
+    const months = listAvailableMonths();
+    const monthSel = document.getElementById('selectDelayMonth');
+    let monthId = monthSel ? monthSel.value : '';
+    if (monthSel && months.length) {
+      const prevM = monthSel.value;
+      const focusMonth = focus ? String(focus).slice(0, 7) : '';
+      const defaultM = (prevM && months.some(function (m) { return m.id === prevM; }))
+        ? prevM
+        : (months.some(function (m) { return m.id === focusMonth; }) ? focusMonth : months[0].id);
+      monthSel.innerHTML = months.map(function (m) {
+        return '<option value="' + m.id + '"' + (m.id === defaultM ? ' selected' : '') + '>' +
+          m.label + ' · ' + m.startKey.slice(5) + '–' + m.endKey.slice(5) + '</option>';
+      }).join('');
+      monthId = monthSel.value || defaultM;
+    }
+    const monthlyPE = buildMonthlyReport(monthId, focus);
+
     const sub = document.querySelector('.pe-subtab.active');
     const view = sub ? sub.dataset.peView : 'daily';
 
-    // Show/hide date vs week filters by active view
+    // Show/hide filters by active view
     const dateWrap = document.getElementById('peDateFilterWrap');
     const weekWrap = document.getElementById('peWeekFilterWrap');
-    if (dateWrap) dateWrap.style.display = (view === 'weekly') ? 'none' : '';
+    const monthWrap = document.getElementById('peMonthFilterWrap');
+    if (dateWrap) {
+      dateWrap.style.display = (view === 'weekly' || view === 'monthlyPE' || view === 'monthly' ||
+        view === 'weekSummary' || view === 'rangeSummary') ? 'none' : '';
+    }
     if (weekWrap) weekWrap.style.display = (view === 'weekly') ? '' : 'none';
+    if (monthWrap) monthWrap.style.display = (view === 'monthlyPE' || view === 'monthly') ? '' : 'none';
 
     const tableEl = document.getElementById('peTableView');
     const dailyEl = document.getElementById('peDailyView');
     const weeklyEl = document.getElementById('peWeeklyView');
+    const monthlyPEEl = document.getElementById('peMonthlyPEView');
     if (tableEl) tableEl.innerHTML = renderTable(daily.tableRows);
     if (dailyEl) dailyEl.innerHTML = renderDailyNarrative(daily);
     if (weeklyEl) weeklyEl.innerHTML = renderWeekly(weekly);
+    if (monthlyPEEl) monthlyPEEl.innerHTML = renderMonthly(monthlyPE);
 
     // Show active sub-view
-    ['table', 'daily', 'weekly'].forEach(v => {
+    ['table', 'daily', 'weekly'].forEach(function (v) {
       const el = document.getElementById('pe' + v.charAt(0).toUpperCase() + v.slice(1) + 'View');
       if (el) el.classList.toggle('hidden', view !== v);
     });
+    if (monthlyPEEl) monthlyPEEl.classList.toggle('hidden', view !== 'monthlyPE');
   }
 
   function init() {
@@ -641,10 +925,12 @@ const MttDelayReason = (() => {
         tab.classList.add('active');
         const view = tab.dataset.peView;
         // Built-in PE views
-        ['table', 'daily', 'weekly'].forEach(v => {
+        ['table', 'daily', 'weekly'].forEach(function (v) {
           const el = document.getElementById('pe' + v.charAt(0).toUpperCase() + v.slice(1) + 'View');
           if (el) el.classList.toggle('hidden', view !== v);
         });
+        const monthlyPEEl = document.getElementById('peMonthlyPEView');
+        if (monthlyPEEl) monthlyPEEl.classList.toggle('hidden', view !== 'monthlyPE');
         // Summary views (own hosts)
         const monthlyEl = document.getElementById('peMonthlyView');
         const weekSumEl = document.getElementById('peWeekSummaryView');
@@ -659,10 +945,11 @@ const MttDelayReason = (() => {
         const weekSumWrap = document.getElementById('peWeekSummaryFilterWrap');
         const rangeFromWrap = document.getElementById('peRangeFilterWrap');
         const rangeToWrap = document.getElementById('peRangeFilterWrapTo');
-        const isSummary = (view === 'weekly' || view === 'monthly' || view === 'weekSummary' || view === 'rangeSummary');
-        if (dateWrap) dateWrap.style.display = isSummary ? 'none' : '';
+        const hideDate = (view === 'weekly' || view === 'monthlyPE' || view === 'monthly' ||
+          view === 'weekSummary' || view === 'rangeSummary');
+        if (dateWrap) dateWrap.style.display = hideDate ? 'none' : '';
         if (weekWrap) weekWrap.style.display = (view === 'weekly') ? '' : 'none';
-        if (monthWrap) monthWrap.style.display = (view === 'monthly') ? '' : 'none';
+        if (monthWrap) monthWrap.style.display = (view === 'monthly' || view === 'monthlyPE') ? '' : 'none';
         if (weekSumWrap) weekSumWrap.style.display = (view === 'weekSummary') ? '' : 'none';
         if (rangeFromWrap) rangeFromWrap.style.display = (view === 'rangeSummary') ? '' : 'none';
         if (rangeToWrap) rangeToWrap.style.display = (view === 'rangeSummary') ? '' : 'none';
@@ -686,6 +973,19 @@ const MttDelayReason = (() => {
     const weekSel = document.getElementById('selectDelayWeek');
     if (weekSel) {
       weekSel.addEventListener('change', () => render());
+    }
+    const monthSel = document.getElementById('selectDelayMonth');
+    if (monthSel) {
+      monthSel.addEventListener('change', () => {
+        const sub = document.querySelector('.pe-subtab.active');
+        const view = sub ? sub.dataset.peView : '';
+        if (view === 'monthlyPE') render();
+        else if (view === 'monthly' && typeof MttDelayMonthlySummary !== 'undefined') {
+          MttDelayMonthlySummary.showView('monthly');
+        } else {
+          render();
+        }
+      });
     }
   }
 
