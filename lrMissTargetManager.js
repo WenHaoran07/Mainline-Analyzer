@@ -158,7 +158,7 @@ const LrMissTargetManager = (() => {
   }
 
   function switchToTab() {
-    ['lrDayPanel', 'lrWeeklyPanel', 'lrRoutePanel', 'lrTopDragPanel', 'lrSummaryPanel'].forEach(function (id) {
+    ['lrDayPanel', 'lrWeeklyPanel', 'lrRoutePanel', 'lrTopDragPanel', 'lrSummaryPanel', 'lrAnnualPanel'].forEach(function (id) {
       const el = document.getElementById(id);
       if (el) el.classList.add('hidden');
     });
