@@ -62,6 +62,9 @@ const App = (() => {
         if (typeof LrSummaryManager !== 'undefined') {
           LrSummaryManager.onFileReady();
         }
+        if (typeof LrAnnualManager !== 'undefined') {
+          LrAnnualManager.onFileReady();
+        }
 
         // Explicitly hide BOTH loading overlays
         if (loadingUpload) loadingUpload.classList.add('hidden');
@@ -106,6 +109,7 @@ const App = (() => {
     if (typeof LrTopDragManager !== 'undefined') LrTopDragManager.init();
     if (typeof LrMissTargetManager !== 'undefined') LrMissTargetManager.init();
     if (typeof LrSummaryManager !== 'undefined') LrSummaryManager.init();
+    if (typeof LrAnnualManager !== 'undefined') LrAnnualManager.init();
     if (typeof LrRouteDetail !== 'undefined') LrRouteDetail.init();
 
     FileProcessor.init((d1, d2, group) => {
