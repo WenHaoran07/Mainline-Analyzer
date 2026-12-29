@@ -662,6 +662,8 @@ const LrTopDragManager = (() => {
     if (routePanel) routePanel.classList.add('hidden');
     if (missPanel) missPanel.classList.add('hidden');
     if (summaryPanel) summaryPanel.classList.add('hidden');
+      const annualPanel = document.getElementById('lrAnnualPanel');
+      if (annualPanel) annualPanel.classList.add('hidden');
     if (dragPanel) dragPanel.classList.remove('hidden');
     document.querySelectorAll('.lr-main-tab').forEach(function (b) { b.classList.remove('active'); });
     const btnDrag = document.getElementById('tabLrTopDrag');
