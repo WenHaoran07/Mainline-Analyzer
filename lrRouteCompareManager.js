@@ -688,6 +688,8 @@ const LrRouteCompareManager = (() => {
     if (dragPanel) dragPanel.classList.add('hidden');
     if (missPanel) missPanel.classList.add('hidden');
     if (summaryPanel) summaryPanel.classList.add('hidden');
+      const annualPanel = document.getElementById('lrAnnualPanel');
+      if (annualPanel) annualPanel.classList.add('hidden');
     if (routePanel) routePanel.classList.remove('hidden');
     document.querySelectorAll('.lr-main-tab').forEach(function (b) { b.classList.remove('active'); });
     const btnRoute = document.getElementById('tabLrRoute');
